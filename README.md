@@ -84,6 +84,10 @@ the project's Thrift IDL with Hertz annotations (`api.get="/user/:id"`);
 `trace_id` from the HTTP request to the last RPC service) and the graceful stop
 are those of an RPC service; `hz` is installed for you like the other tools.
 
+Both kinds of service serve `/healthz` (liveness) and `/readyz` (readiness) on
+the metrics port; HTTP services also serve them on their own port. The
+generated `conf/README.md` contains the Kubernetes probe configuration.
+
 **3. Optional: project settings**
 
 The first run writes a commented `devkit.yaml` next to your services. Edit it
@@ -124,6 +128,8 @@ then put `<url>` into `idl_repo` so teammates get the same IDLs. The shared
     repo/repo.go            yours: database access, one file per table
     app/jobs.go             yours: scheduled jobs (name, cron, timeout, function)
     app/verify.go           yours: post-deploy checks run by --verify
+    migrations/             optional, yours: <version>_<description>.up.sql run by --migrate before a release
+    deploy/                 examples of ArgoCD and Helm pre-deploy migration Jobs
     conf/local.yaml         your own machine (no APP_ENV): registers in the Nacos on it; every setting explained
     conf/dev.yaml           the shared development server; addresses and secrets from ${ENV_VARS}
     conf/uat.yaml           user acceptance test
@@ -169,6 +175,7 @@ everything in `go.work`, this is for your machine: CI builds a service with the
 `go env -w GOPRIVATE=<gitlab host>` and a `~/.netrc` line with a read token on
 every laptop; the CI templates write their own netrc from the job token. (A
 legacy `common/` module is still listed when it exists; new projects use `lib/`.)
+See [docs/forking.md](docs/forking.md#shared-libraries) for the publishing steps.
 
 Do not edit `kit-common/`: a change there affects builds on your machine only.
 devkit never discards such a change, but `update` and `update --check` call it
@@ -413,6 +420,50 @@ assume a project named `idl` next to the service (`<group>/idl` on GitLab,
 `<owner>/idl` on GitHub). On GitLab the IDL project must allow the service's
 job token: IDL project → Settings → CI/CD → Job token permissions.
 
+A project that publishes its shared code as versioned modules can have
+`devkit lint` refuse a committed `go.mod` `replace` that points to a local
+path: `lint: {no_local_replace: true}` in the IDL repository's `devkit.yaml`
+(rule `no-local-replace`). It is off unless the project asks for it, because a
+project whose `lib` lives next to its services builds through such a replace.
+See [docs/forking.md](docs/forking.md#shared-libraries) for publishing shared
+libraries and configuring `GOPRIVATE`.
+
+### IDL compatibility and SDK publishing
+
+A new IDL repository gets GitHub and GitLab pipelines that reject incompatible
+Thrift changes. See [docs/idl-compat.md](docs/idl-compat.md) for
+`devkit lint --idl-base <ref>` and the retired-fields record.
+
+Gateway services (`hertz-service`) have an optional `publish-sdk` job in both
+pipelines. It is disabled by default. To enable it, set these CI variables
+(GitHub repository or organization variables; GitLab CI/CD variables):
+
+| Variable | Meaning |
+|----------|---------|
+| `PUBLISH_SDK` | `true` enables publishing |
+| `NPM_REGISTRY` | HTTPS URL of the private npm registry, for example `https://npm.pkg.github.com` or `https://gitlab.example.com/api/v4/projects/123/packages/npm/` |
+| `SDK_NPM_SCOPE` | npm scope, for example `@shop` |
+| `SDK_GATEWAYS` | optional comma-separated gateways; default: this gateway's `API_IDL_DIR` |
+| `SDK_AUDIENCES` | optional comma-separated audiences; default: every `@audience` declared by the gateway |
+| `NPM_TOKEN` | publishing token: a GitHub secret or a masked GitLab CI/CD variable |
+
+Without `NPM_TOKEN`, GitHub uses `GITHUB_TOKEN` and GitLab uses `CI_JOB_TOKEN`;
+the target registry must accept that token and grant it publishing permission.
+Configure the registry and its packages as private.
+
+The job runs only for version tags such as `v1.2.3` or `v1.2.3-rc.1`, after the
+build and tests, and never for pull requests or merge requests. It exports a
+separate filtered OpenAPI document for each gateway and audience and uses
+`openapi-typescript` 7.13.0 to generate `<scope>/<gateway>-<audience>`. Each
+package contains the API types, the `ApiResponse<T>` envelope, `ErrorCodes` and
+`ErrorMessages`. Mark gateway methods with `// @audience <name>` and list their
+error codes with `// @errors <name-or-code>, ...`. To generate packages locally
+without publishing:
+
+```sh
+SDK_NPM_SCOPE=@shop node scripts/publish-sdk.mjs generate output/sdk
+```
+
 ## Tools are installed for you
 
 `ngs` checks git, Go, `kitex` and `thriftgo` first (`nas` also `hz`). A missing Go is
@@ -631,4 +682,7 @@ tagging, since release tags are never moved.
 
 Forking: the GitHub owner `devkit-infra` appears in the module path, `install.sh`,
 the release configuration and the default registry. `scripts/set-org.sh
-<your-github-owner>` rewrites all of them.
+<your-github-owner>` rewrites all of them. Add `--all` to update
+`devkit`, `devkit-common` and `devkit-registry` together, and `--dry-run` to
+preview the changes. See [docs/forking.md](docs/forking.md) for the complete
+process, including the signing key and republishing.

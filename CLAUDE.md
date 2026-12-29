@@ -40,7 +40,8 @@ GitLab.
 The GitHub owner `devkit-infra` is baked into go.mod, Makefile, goreleaser,
 install.sh, buildinfo and every import. It is the real owner, not a
 placeholder. `scripts/set-org.sh <owner>` exists only for someone forking the
-project; never change the owner piecemeal.
+project; never change the owner piecemeal. `scripts/set-org.sh --all <owner>` updates all three sibling
+repositories; `--dry-run` previews the change.
 
 The current version is what `git tag --sort=-creatordate | head -1` says (`v0.38.0` on
 2026-12-24). The first releases, `v0.1.0` and `v0.1.1`, date from 2026-09-19: `v0.1.0` shipped
@@ -485,6 +486,31 @@ where each lives was the owner's decision:
   for `go 1.26.0` installs exactly 1.26.0; CI also runs `govulncheck` on the
   CLI itself. The service templates' GitHub workflow had the same
   `go-version-file` and was changed with them.
+
+## What the review of 2026-12-29 changed (IDL compatibility, shared libraries, issuer)
+
+- `no-local-replace` (`internal/lint/localreplace.go`) is a project rule,
+  `lint.no_local_replace: true` in idl/devkit.yaml, and off by default. It was
+  added as a built-in rule and would have turned `make lint` red in fourteen
+  services of four projects: a project whose `lib` lives next to its services
+  builds through `replace <project>/lib => ../lib` (the module path cannot be
+  fetched, and the Makefile builds with `GOWORK=off`). Where the shared code
+  is, and whether it is published, is a project fact.
+- `idl-compat` (`devkit lint --idl-base`, `internal/lint/idlcompat.go`) is
+  switched off by the *baseline's* devkit.yaml, never by the working tree's:
+  the mode does not run `registry-signed`, and one line `disable: [idl-compat]`
+  next to a deleted field passed the gate.
+- `idl-ci-version` (`internal/lint/idlci.go`): the pipelines `ngs` / `nas`
+  seed a new IDL repository with (`cmd/ngs_idl_ci.go`) name the devkit they
+  run and are never rewritten; a service whose template names a newer
+  `DevkitVersion` reports them, an older service is silent. The owner chose a
+  finding over `devkit update` writing into the IDL repository.
+- `projectIssuer` (`cmd/ngs_issuer.go`) does not guess: with siblings that
+  have authentication on and name no issuer (they ran on kit-common's default
+  up to v0.85.0), or that name different ones, the new service gets
+  `${AUTH_JWT_ISSUER:-}` and `ngs` says where to decide
+  (`project.auth_issuer`). The directory name is only for a project in which
+  nothing authenticates yet.
 
 ## The list of lint rules (`devkit lint --rules`)
 

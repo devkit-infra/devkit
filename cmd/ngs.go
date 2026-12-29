@@ -146,6 +146,13 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 	}
 	vars["Service"] = name
 	vars["Module"] = module
+	// .Project is the service directory; the issuer must be the same for
+	// every service of the project. An explicit --set AuthIssuer=... (including
+	// empty) is respected without falling back to the directory name.
+	issuerNote := ""
+	if _, explicit := vars["AuthIssuer"]; !explicit {
+		vars["AuthIssuer"], issuerNote = projectIssuer(wsDir)
+	}
 	// The CI templates need the IDL project's path (owner/repo or group/project),
 	// not its clone URL, and which platform to generate a pipeline for.
 	if _, ok := vars["IdlRepo"]; !ok {
@@ -153,8 +160,11 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 			vars["IdlRepo"] = path
 		}
 	}
-	if _, ok := vars["CI"]; !ok {
+	idlCI, explicitCI := vars["CI"]
+	if !explicitCI {
 		vars["CI"] = workspace.DetectCI(module, idlRepo, cfg.GitHubHost)
+		// The shared IDL repository may be hosted separately from the services.
+		idlCI = "both"
 	}
 	if _, ok := vars["GoPrivate"]; !ok && ws.GoPrivate {
 		vars["GoPrivate"] = workspace.OrgPattern(module)
@@ -212,15 +222,28 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 
 	// 2 + 3: shared checkouts.
 	idlDir := filepath.Join(wsDir, "idl")
+	newIDL := false
 	if err := r.Step("Preparing IDL repository", func(s *ui.Step) error {
 		if ngsFlags.skipIdl {
 			s.Log("skipped (--skip-idl)")
 			return nil
 		}
+		_, statErr := os.Lstat(idlDir)
+		localNew := emptyIDLRepo(ctx, idlDir)
 		if idlRepo == "" {
-			return workspace.EnsureLocalRepo(ctx, idlDir, s.Logf)
+			if err := workspace.EnsureLocalRepo(ctx, idlDir, s.Logf); err != nil {
+				return err
+			}
+			newIDL = localNew || needsIDLCI(ctx, idlDir)
+			return nil
 		}
-		return workspace.EnsureRepo(ctx, idlDir, workspace.RepoURL(cfg.GitHubHost, idlRepo), cfg.GitHubToken, cfg.GitHubHost, s.Logf)
+		if err := workspace.EnsureRepo(ctx, idlDir, workspace.RepoURL(cfg.GitHubHost, idlRepo), cfg.GitHubToken, cfg.GitHubHost, s.Logf); err != nil {
+			return err
+		}
+		// A newly cloned empty remote, or an unborn local repo that only has
+		// ports.yaml left behind by an interrupted first run, still needs IDL CI.
+		newIDL = (os.IsNotExist(statErr) && emptyIDLRepo(ctx, idlDir)) || needsIDLCI(ctx, idlDir)
+		return nil
 	}); err != nil {
 		return fail(err)
 	}
@@ -315,7 +338,18 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 			s.Log("skipped (--skip-idl)")
 			return nil
 		}
-		return writeIdl(ctx, src, component, in.Manifest.Components[component].Version, idlDir, vars, svcDir, s.Logf)
+		version := in.Manifest.Components[component].Version
+		if newIDL {
+			ciVars := make(map[string]string, len(vars))
+			for k, v := range vars {
+				ciVars[k] = v
+			}
+			ciVars["CI"] = idlCI
+			if err := writeIDLCI(ctx, src, component, version, idlDir, ciVars, svcDir, s.Logf); err != nil {
+				return err
+			}
+		}
+		return writeIdl(ctx, src, component, version, idlDir, vars, svcDir, s.Logf)
 	}); err != nil {
 		return fail(err)
 	}
@@ -372,6 +406,10 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 	fmt.Println()
 	if hint := deps.PathHint(statuses); hint != "" {
 		fmt.Println(ui.Stdout.Attention(hint))
+		fmt.Println()
+	}
+	if issuerNote != "" {
+		fmt.Println(ui.Stdout.Attention("issuer: " + issuerNote))
 		fmt.Println()
 	}
 	st := ui.Stdout

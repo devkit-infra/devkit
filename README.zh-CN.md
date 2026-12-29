@@ -65,6 +65,9 @@ curl 'http://127.0.0.1:8080/ping?message=hi'
 服务用 `kitex` 生成客户端。配置、Nacos、日志（从 HTTP 请求到最后一个 RPC 服务是同一个
 `trace_id`）和优雅退出都与 RPC 服务相同；`hz` 和其他工具一样会自动安装。
 
+两种服务都在指标端口提供 `/healthz`（存活）和 `/readyz`（就绪）；HTTP 服务在自己的端口上也提供这两个探针。
+生成的 `conf/README.zh-CN.md` 中有 Kubernetes 探针配置。
+
 **3. 可选：项目设置**
 
 第一次执行会在服务旁边生成一份带注释的 `devkit.yaml`。等你确定代码放在哪里之后再编辑它；另一个项目就是另一个目录，里面放它自己的 `devkit.yaml`。
@@ -101,6 +104,8 @@ idl_repo: "git@gitlab.yourcompany.com:shop/idl.git"     # 或 GitHub 上的 owne
     repo/repo.go            归你：数据库访问，一张表一个文件
     app/jobs.go             归你：定时任务（名字、cron、超时、函数）
     app/verify.go           归你：--verify 跑的部署后检查
+    migrations/             可选，归你：发布前由 --migrate 执行的 <version>_<description>.up.sql
+    deploy/                 ArgoCD 和 Helm 发布前迁移 Job 示例
     conf/local.yaml         你自己的电脑（不设置 APP_ENV）：注册到本机的 Nacos；每个配置项都有说明
     conf/dev.yaml           公共开发服务器；地址和密码来自 ${环境变量}
     conf/uat.yaml           验收测试环境
@@ -122,6 +127,7 @@ idl_repo: "git@gitlab.yourcompany.com:shop/idl.git"     # 或 GitHub 上的 owne
 目录叫 `kit-common/`，是因为项目通常有自己的 `common`，那个名字留给你。用旧版 devkit 创建的项目，共享库检出在 `common/` 里：下一次 `devkit update`（或 `ngs` / `nas`）会把它连同里面的全部内容改名为 `kit-common/`，并重写 `go.work`。不是共享库检出的 `common/` 永远不会被碰。
 
 你们自己的共用 Go 代码放在项目目录下的 `lib/` 模块（有 `lib/go.mod`）：每个服务都可以 import 的纯函数（赔率换算、结算规则），打 git tag 发版，各服务在 `go.mod` 里按版本引用。只要 `lib/go.mod` 存在，`ngs`、`nas` 和 `update` 也会把 `./lib` 写进 `go.work`：引用它的服务直接按这个目录编译，"跳转到定义"也落在这里；新建 `lib/` 之后执行一次 `devkit update`，手动加进去的行会在下次重写时丢失。和 `go.work` 里的其他内容一样，这只对你的电脑生效：CI 编译服务时用的是该服务 `go.mod` 里要求的 `lib` 版本。`lib` 放在私有 GitLab 上时，每台电脑要 `go env -w GOPRIVATE=<GitLab 域名>` 并在 `~/.netrc` 加一行只读 token；CI 模板用 job token 自己写 netrc。（旧项目的 `common/` 模块存在时仍会被列出；新项目用 `lib/`。）
+发布步骤见 [docs/forking.zh-CN.md](docs/forking.zh-CN.md#共享库)。
 
 不要修改 `kit-common/`：那里的改动只影响你本机的编译结果。devkit 不会丢弃这类改动，但 `update` 和 `update --check` 会明确提示。对库的修改应当提交到它自己的仓库，通过发布新版本到达所有人。`GOWORK=off go build ./...` 可以按 CI 的方式编译。
 
@@ -196,6 +202,38 @@ CI 按这个 IDL 提交构建，锁落后于检出或该提交还没推到服务
 确定之后，在服务目录里去掉多余的那份：`devkit update --force --set CI=gitlab`（也可以是 `github`、`both`、`none`）。想为整个项目预先指定，在 `devkit.yaml` 里写 `vars: {CI: gitlab}`。
 
 因为生成的代码不提交，两种流水线都会先拉取共用的 IDL 项目，执行 `make tools && make gen`，再编译和测试。IDL 项目的路径取自 `idl_repo`；没有配置 `idl_repo` 时，默认认为服务旁边有一个名为 `idl` 的项目（GitLab 上是 `<分组>/idl`，GitHub 上是 `<所有者>/idl`）。在 GitLab 上，IDL 项目需要放行服务项目的 job token：IDL 项目 → Settings → CI/CD → Job token permissions。
+
+把共享代码发布成带版本模块的项目，可以让 `devkit lint` 拒绝已提交的 `go.mod` 中指向本地路径的 `replace` 指令：在 IDL 仓库的 `devkit.yaml` 里写 `lint: {no_local_replace: true}`（规则 `no-local-replace`）。项目不打开它就不检查，因为 `lib` 和服务放在一起的项目正是靠这样的 replace 构建的。发布共享库和配置 `GOPRIVATE` 的方法见 [docs/forking.zh-CN.md](docs/forking.zh-CN.md#共享库)。
+
+### IDL 兼容性与 SDK 发布
+
+新建的 IDL 仓库会得到 GitHub 和 GitLab 流水线，用于拒绝不兼容的 Thrift 变更。
+`devkit lint --idl-base <ref>` 和已退役字段记录见 [docs/idl-compat.zh-CN.md](docs/idl-compat.zh-CN.md)。
+
+网关服务（`hertz-service`）的两种流水线都包含可选的 `publish-sdk` 任务，默认关闭。
+要启用它，请设置以下 CI 变量（GitHub 仓库或组织变量；GitLab CI/CD 变量）：
+
+| 变量 | 含义 |
+|------|------|
+| `PUBLISH_SDK` | 设为 `true` 时启用发布 |
+| `NPM_REGISTRY` | 私有 npm 仓库的 HTTPS 地址，例如 `https://npm.pkg.github.com` 或 `https://gitlab.example.com/api/v4/projects/123/packages/npm/` |
+| `SDK_NPM_SCOPE` | npm scope，例如 `@shop` |
+| `SDK_GATEWAYS` | 可选，以逗号分隔的网关；默认为当前网关的 `API_IDL_DIR` |
+| `SDK_AUDIENCES` | 可选，以逗号分隔的受众；默认为该网关声明的所有 `@audience` |
+| `NPM_TOKEN` | 发布令牌：GitHub secret 或 GitLab 的 masked CI/CD 变量 |
+
+未设置 `NPM_TOKEN` 时，GitHub 使用 `GITHUB_TOKEN`，GitLab 使用 `CI_JOB_TOKEN`；
+目标仓库必须接受该令牌并授予发布权限。请将仓库及其包配置为私有。
+
+该任务只在 `v1.2.3` 或 `v1.2.3-rc.1` 这样的版本标签上运行，并且在构建和测试之后执行，
+绝不会在 pull request 或 merge request 中运行。它为每个网关和受众分别导出过滤后的 OpenAPI 文档，
+并使用 `openapi-typescript` 7.13.0 生成 `<scope>/<gateway>-<audience>`。每个包包含 API 类型、
+`ApiResponse<T>` 响应壳、`ErrorCodes` 和 `ErrorMessages`。请用 `// @audience <name>` 标记网关方法，
+并用 `// @errors <name-or-code>, ...` 列出其错误码。在本地生成包而不发布：
+
+```sh
+SDK_NPM_SCOPE=@shop node scripts/publish-sdk.mjs generate output/sdk
+```
 
 ## 工具会自动装好
 
@@ -344,4 +382,4 @@ export DEVKIT_REGISTRY_DIR=$PWD/../devkit-registry    # 使用本地模板
 
 推送 `vX.Y.Z` tag：GitHub Actions 先在该标签提交上完整运行 `ci.yml`（单测、`go vet`、`govulncheck` 与端到端测试），通过后才在最小写权限下运行 goreleaser 发布 `devkit_<os>_<arch>.tar.gz` 和 `checksums.txt`，供 `install.sh` 和 `self-update` 下载。打 tag 之前仍应先等 `main` 上的 `ci` 变绿，已打的 tag 从不移动。
 
-如果要 fork：GitHub 所有者 `devkit-infra` 出现在 module 路径、`install.sh`、发布配置和默认 registry 里，`scripts/set-org.sh <你的GitHub用户名或组织名>` 可以一次性全部改掉。
+如果要 fork：GitHub 所有者 `devkit-infra` 出现在 module 路径、`install.sh`、发布配置和默认 registry 里，`scripts/set-org.sh <你的GitHub用户名或组织名>` 可以一次性全部改掉。加 `--all` 会同时更新 `devkit`、`devkit-common` 和 `devkit-registry`，加 `--dry-run` 可预览更改。完整流程（包括签名密钥和重新发布）见 [docs/forking.zh-CN.md](docs/forking.zh-CN.md)。

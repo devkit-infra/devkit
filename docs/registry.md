@@ -120,6 +120,17 @@ Variables available in templates:
 | `.ComponentVersion` | from component.json                             |
 | `.<Var>`            | each entry of `vars`                            |
 
+Both service templates declare `AuthIssuer`, which `ngs` and `nas` fill with
+the project's issuer: `project.auth_issuer` of the IDL repository's
+`devkit.yaml`, else the one issuer the existing services agree on, else the
+project directory name in a project that does not authenticate yet. Where the
+existing services disagree or name none while authentication is on, the value
+is `${AUTH_JWT_ISSUER:-}` and the command says so (see
+[forking.md](forking.md#identity-settings)).
+It is written to `auth.issuer` and `identity.issuer`; override it with
+`--set AuthIssuer=<issuer>` or `vars.AuthIssuer` in the project's `devkit.yaml`.
+`.Project` remains the base name of the service directory.
+
 Referencing an undefined variable is an error, so typos fail loudly.
 
 | Function | `"order-item"` becomes |
@@ -135,6 +146,14 @@ Referencing an undefined variable is an error, so typos fail loudly.
 Rendered with the same rules, but written into `<project>/idl/` (the clone of
 the project's IDL repository) instead of the service, and never over an
 existing file. This is how `kitex-service` seeds `idl/<service>/<service>.thrift`.
+
+## The `idl-ci/` tree
+
+An optional tree rendered with the same rules. `ngs` and `nas` write it only into
+a newly created or newly cloned empty IDL repository, without overwriting files.
+It is separate from `idl/` so that older CLIs do not add these files to existing
+IDL repositories. The CLI supplies `.IDLCompatDevkitVersion`, a devkit version
+that supports `lint --idl-base`.
 
 ## Publishing a version
 
