@@ -153,10 +153,18 @@ public module proxy and checksum database. Git still needs credentials:
   `--secret id=netrc,src=<netrc file>`.
 
 Local development uses the project's `go.work`, which `devkit update`
-maintains. Both CI pipelines reject committed `go.mod` `replace` directives
-that point to local paths. Replacements by another module version remain
-allowed. Run the same check locally from the service directory:
+maintains. Once every service requires a published version, the project can
+switch on the rule that keeps it that way, in the IDL repository's
+`devkit.yaml`:
 
-```sh
-go run ./scripts/check-local-replace.go
+```yaml
+lint:
+  no_local_replace: true
 ```
+
+`devkit lint` (`make lint`, the pre-push hook and CI) then refuses a committed
+`go.mod` `replace` that points to a local path (rule `no-local-replace`).
+Replacements by another module version remain allowed, and one line can opt
+out with `//devkit:lint-ignore no-local-replace`. The rule is off unless the
+project switches it on: a project whose `lib` lives next to its services, in
+one repository or without a server yet, builds through such a replace.

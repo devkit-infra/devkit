@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/devkit-infra/devkit/internal/workspace"
 )
 
 func TestCheckLocalReplace(t *testing.T) {
@@ -38,5 +40,44 @@ replace (
 	}
 	if findings[1].File != "go.mod" || findings[1].Line != 8 || findings[1].Rule != localReplaceRule || !strings.Contains(findings[1].Message, "/tmp/local-lib") {
 		t.Errorf("unexpected second finding: %+v", findings[1])
+	}
+}
+
+// The rule is the project's to switch on (lint.no_local_replace in
+// idl/devkit.yaml). A project whose lib lives next to its services builds
+// through `replace <project>/lib => ../lib`; as a built-in rule it turned
+// `make lint` red in every such service.
+func TestLocalReplaceIsAProjectRule(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	root := t.TempDir()
+	uidWrite(t, filepath.Join(root, ".devkit", "manifest.json"), `{"schema":1,"components":{"kitex-service":{"version":"1.0.0","vars":{"Service":"svc"}}}}`)
+	uidWrite(t, filepath.Join(root, "go.mod"), "module shop/svc\n\ngo 1.26.0\n\nreplace shop/lib => ../lib\n")
+
+	fs, err := Run(Options{Root: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(joinRules(fs), localReplaceRule) {
+		t.Fatalf("the rule ran without being switched on: %v", fs)
+	}
+
+	fs, err = Run(Options{Root: root, NoLocalReplace: true})
+	if err != nil || !strings.Contains(joinRules(fs), localReplaceRule) {
+		t.Fatalf("NoLocalReplace: err=%v fs=%v", err, fs)
+	}
+
+	// From the IDL repository's devkit.yaml.
+	idl := t.TempDir()
+	uidWrite(t, filepath.Join(idl, "devkit.yaml"), "lint:\n  no_local_replace: true\n")
+	rules, err := workspace.LoadProjectRules(idl)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs, err = Run(Options{Root: root, Rules: rules.Lint})
+	if err != nil || !strings.Contains(joinRules(fs), localReplaceRule) {
+		t.Fatalf("lint.no_local_replace: err=%v fs=%v", err, fs)
+	}
+	if rules.Lint.HasGrants() {
+		t.Fatal("switching a rule on needs no signature")
 	}
 }

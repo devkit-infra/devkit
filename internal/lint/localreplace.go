@@ -10,9 +10,13 @@ import (
 const localReplaceRule = "no-local-replace"
 
 // checkLocalReplace rejects go.mod replace directives that point to a local
-// filesystem path (relative or absolute, or without a module version).
-// Local cross-repo development belongs in go.work; committed go.mod files must
-// reference published module versions so single-service builds succeed in CI.
+// filesystem path (relative or absolute, or without a module version). It is
+// a project rule (lint.no_local_replace in idl/devkit.yaml), not a built-in
+// one: a project whose lib is published as a module wants every go.mod to
+// require a version, so that a service builds from its own repository; a
+// project whose lib lives next to its services (one repository, or no server
+// yet, with a module path like shop/lib that nothing can fetch) builds through
+// exactly such a replace, and the Makefile's GOWORK=off leaves it no other way.
 func checkLocalReplace(root string) []Finding {
 	var out []Finding
 	_ = filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
@@ -92,7 +96,7 @@ func checkGoModLocalReplace(rel, content string) []Finding {
 				Line: lineNum,
 				Rule: localReplaceRule,
 				Message: "local replace " + oldMod + " => " + target +
-					" is not allowed in go.mod: publish the module with a version tag and use go.work for local development",
+					" is not allowed in go.mod (lint.no_local_replace in idl/devkit.yaml): publish the module with a version tag and require that version; the project's go.work keeps the editor on the local checkout",
 			})
 		}
 	}

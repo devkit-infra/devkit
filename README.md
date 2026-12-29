@@ -420,9 +420,13 @@ assume a project named `idl` next to the service (`<group>/idl` on GitLab,
 `<owner>/idl` on GitHub). On GitLab the IDL project must allow the service's
 job token: IDL project → Settings → CI/CD → Job token permissions.
 
-Both pipelines reject committed `go.mod` `replace` directives that point to
-local paths. See [docs/forking.md](docs/forking.md#shared-libraries) for
-publishing shared libraries and configuring `GOPRIVATE`.
+A project that publishes its shared code as versioned modules can have
+`devkit lint` refuse a committed `go.mod` `replace` that points to a local
+path: `lint: {no_local_replace: true}` in the IDL repository's `devkit.yaml`
+(rule `no-local-replace`). It is off unless the project asks for it, because a
+project whose `lib` lives next to its services builds through such a replace.
+See [docs/forking.md](docs/forking.md#shared-libraries) for publishing shared
+libraries and configuring `GOPRIVATE`.
 
 ### IDL compatibility and SDK publishing
 

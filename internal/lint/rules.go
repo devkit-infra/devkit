@@ -45,7 +45,7 @@ var Rules = []Rule{
 	{"conf-yaml", "every conf/*.yaml can be read the way the service reads it at start (${VAR} / ${VAR:-default} expanded, then YAML, where a key written twice in one block is an error): a file that does not parse keeps the service from starting"},
 	{"local-loopback", "conf/local.yaml listens on 127.0.0.1, not on every network interface: the local network must not reach a developer's services"},
 	{"common-version", "go.mod's kit-common version equals the template's (devkit update changes it)"},
-	{localReplaceRule, "go.mod has no local-path replace directive: publish shared modules with a version tag and use go.work locally"},
+	{localReplaceRule, "with lint.no_local_replace: true in idl/devkit.yaml: go.mod replaces no module by a local path (the project publishes its shared modules with version tags; go.work serves the editor)"},
 	{"common-checkout", "the project's kit-common/ checkout has no local changes"},
 	{"ports-table", "idl/ports.yaml parses cleanly with no merge conflict markers, duplicate services or duplicate ports"},
 	{"idl-service", "the service's IDL exists in the IDL checkout and has at least one method: without it every IDL rule would pass having checked nothing"},

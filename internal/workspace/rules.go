@@ -66,6 +66,12 @@ type LintRules struct {
 	// VerifyPerms 是部署后检查账号的权限点登记表，相对 IDL 目录（如 verify-perms.txt）：每行 `<网关> <权限点>`，
 	// 只许 `.view`；网关 app/verify.go 调到的 @perm 接口必须登记（规则 verify-perms）。空：不跑。
 	VerifyPerms string `yaml:"verify_perms"`
+	// NoLocalReplace switches rule no-local-replace on: a service's go.mod
+	// may not replace a module by a local path. For a project that publishes
+	// its shared code as versioned modules; off by default, because a
+	// `replace <project>/lib => ../lib` is how a project whose lib lives next
+	// to its services (one repository, or no server yet) builds at all.
+	NoLocalReplace bool `yaml:"no_local_replace"`
 	// Disable lists rules this project does not want.
 	Disable []string `yaml:"disable"`
 }

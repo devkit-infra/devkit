@@ -129,9 +129,14 @@ Git 仍需要凭据：`devkit auth <gitlab-url>`、SSH 密钥或 `~/.netrc`。
   `--secret id=netrc,src=<netrc file>`。
 
 本地开发使用项目的 `go.work`，它由 `devkit update` 维护。
-两种 CI 流水线都会拒绝已提交的 `go.mod` 中指向本地路径的 `replace` 指令。
-替换为其他模块版本仍然允许。在服务目录中可运行同样的检查：
+所有服务都改为依赖已发布的版本之后，项目可以在 IDL 仓库的 `devkit.yaml` 里打开一条规则来保持这个状态：
 
-```sh
-go run ./scripts/check-local-replace.go
+```yaml
+lint:
+  no_local_replace: true
 ```
+
+之后 `devkit lint`（`make lint`、pre-push 钩子和 CI）会拒绝已提交的 `go.mod` 中指向本地路径的 `replace` 指令
+（规则 `no-local-replace`）。替换为其他模块版本仍然允许，单独一行可以用
+`//devkit:lint-ignore no-local-replace` 豁免。项目不打开就不检查：`lib` 和服务放在一起的项目
+（同一个仓库，或者还没有服务器）正是靠这样的 replace 构建的。

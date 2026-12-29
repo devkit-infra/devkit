@@ -90,6 +90,10 @@ type Options struct {
 	// VerifyPermsFile 是部署后检查账号的权限点登记表（lint.verify_perms，相对 IDLDir，每行 `<网关> <权限点>`）：
 	// 网关 app/verify.go 调到的 @perm 接口必须登记（规则 verify-perms）。空表示不跑。
 	VerifyPermsFile string
+	// NoLocalReplace runs rule no-local-replace (lint.no_local_replace in
+	// idl/devkit.yaml): where the project's shared code is, and whether it is
+	// published, is the project's to say.
+	NoLocalReplace bool
 	// Rules carries the full project lint rules from <idl>/devkit.yaml; any
 	// individual Options field set directly overrides the corresponding field
 	// of Rules.
@@ -139,6 +143,9 @@ func (o Options) withProjectRules() Options {
 	}
 	if o.VerifyPermsFile == "" {
 		o.VerifyPermsFile = r.VerifyPerms
+	}
+	if !o.NoLocalReplace {
+		o.NoLocalReplace = r.NoLocalReplace
 	}
 	return o
 }
@@ -364,7 +371,9 @@ func Run(o Options) ([]Finding, error) {
 	out = append(out, checkLocalLoopback(o.Root)...)
 	out = append(out, checkAutoTimeDefault(o.Root, o.LibDir, service, goFiles, o.ModelOwners)...)
 	out = append(out, checkCommonVersion(o.Root, m)...)
-	out = append(out, checkLocalReplace(o.Root)...)
+	if o.NoLocalReplace {
+		out = append(out, checkLocalReplace(o.Root)...)
+	}
 	out = append(out, checkCommonCheckout(o.ProjectDir)...)
 	out = append(out, checkTests(o.Root)...)
 	if !isAPIService(m) {

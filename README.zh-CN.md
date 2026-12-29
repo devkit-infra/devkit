@@ -203,7 +203,7 @@ CI 按这个 IDL 提交构建，锁落后于检出或该提交还没推到服务
 
 因为生成的代码不提交，两种流水线都会先拉取共用的 IDL 项目，执行 `make tools && make gen`，再编译和测试。IDL 项目的路径取自 `idl_repo`；没有配置 `idl_repo` 时，默认认为服务旁边有一个名为 `idl` 的项目（GitLab 上是 `<分组>/idl`，GitHub 上是 `<所有者>/idl`）。在 GitLab 上，IDL 项目需要放行服务项目的 job token：IDL 项目 → Settings → CI/CD → Job token permissions。
 
-两种流水线都会拒绝已提交的 `go.mod` 中指向本地路径的 `replace` 指令。发布共享库和配置 `GOPRIVATE` 的方法见 [docs/forking.zh-CN.md](docs/forking.zh-CN.md#共享库)。
+把共享代码发布成带版本模块的项目，可以让 `devkit lint` 拒绝已提交的 `go.mod` 中指向本地路径的 `replace` 指令：在 IDL 仓库的 `devkit.yaml` 里写 `lint: {no_local_replace: true}`（规则 `no-local-replace`）。项目不打开它就不检查，因为 `lib` 和服务放在一起的项目正是靠这样的 replace 构建的。发布共享库和配置 `GOPRIVATE` 的方法见 [docs/forking.zh-CN.md](docs/forking.zh-CN.md#共享库)。
 
 ### IDL 兼容性与 SDK 发布
 
