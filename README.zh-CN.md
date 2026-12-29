@@ -208,6 +208,36 @@ CI 按这个 IDL 提交构建，锁落后于检出或该提交还没推到服务
 
 两种流水线都会拒绝已提交的 `go.mod` 中指向本地路径的 `replace` 指令。发布共享库和配置 `GOPRIVATE` 的方法见 [docs/forking.zh-CN.md](docs/forking.zh-CN.md#共享库)。
 
+### IDL 兼容性与 SDK 发布
+
+新建的 IDL 仓库会得到 GitHub 和 GitLab 流水线，用于拒绝不兼容的 Thrift 变更。
+`devkit lint --idl-base <ref>` 和已退役字段记录见 [docs/idl-compat.zh-CN.md](docs/idl-compat.zh-CN.md)。
+
+网关服务（`hertz-service`）的两种流水线都包含可选的 `publish-sdk` 任务，默认关闭。
+要启用它，请设置以下 CI 变量（GitHub 仓库或组织变量；GitLab CI/CD 变量）：
+
+| 变量 | 含义 |
+|------|------|
+| `PUBLISH_SDK` | 设为 `true` 时启用发布 |
+| `NPM_REGISTRY` | 私有 npm 仓库的 HTTPS 地址，例如 `https://npm.pkg.github.com` 或 `https://gitlab.example.com/api/v4/projects/123/packages/npm/` |
+| `SDK_NPM_SCOPE` | npm scope，例如 `@shop` |
+| `SDK_GATEWAYS` | 可选，以逗号分隔的网关；默认为当前网关的 `API_IDL_DIR` |
+| `SDK_AUDIENCES` | 可选，以逗号分隔的受众；默认为该网关声明的所有 `@audience` |
+| `NPM_TOKEN` | 发布令牌：GitHub secret 或 GitLab 的 masked CI/CD 变量 |
+
+未设置 `NPM_TOKEN` 时，GitHub 使用 `GITHUB_TOKEN`，GitLab 使用 `CI_JOB_TOKEN`；
+目标仓库必须接受该令牌并授予发布权限。请将仓库及其包配置为私有。
+
+该任务只在 `v1.2.3` 或 `v1.2.3-rc.1` 这样的版本标签上运行，并且在构建和测试之后执行，
+绝不会在 pull request 或 merge request 中运行。它为每个网关和受众分别导出过滤后的 OpenAPI 文档，
+并使用 `openapi-typescript` 7.13.0 生成 `<scope>/<gateway>-<audience>`。每个包包含 API 类型、
+`ApiResponse<T>` 响应壳、`ErrorCodes` 和 `ErrorMessages`。请用 `// @audience <name>` 标记网关方法，
+并用 `// @errors <name-or-code>, ...` 列出其错误码。在本地生成包而不发布：
+
+```sh
+SDK_NPM_SCOPE=@shop node scripts/publish-sdk.mjs generate output/sdk
+```
+
 ## 工具会自动装好
 
 `ngs` 第一步会检查 git、Go、`kitex` 和 `thriftgo`（`nas` 还有 `hz`）。没有 Go 就从 go.dev 下载到 `~/.devkit/go`；缺生成器就按模板锁定的版本 `go install`，生成器要调用的插件由新服务自己的 `make tools` 装，建服务时会跑一次。只有 git 不会代装（macOS 执行 `xcode-select --install`）。

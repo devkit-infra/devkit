@@ -158,8 +158,11 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 			vars["IdlRepo"] = path
 		}
 	}
-	if _, ok := vars["CI"]; !ok {
+	idlCI, explicitCI := vars["CI"]
+	if !explicitCI {
 		vars["CI"] = workspace.DetectCI(module, idlRepo, cfg.GitHubHost)
+		// The shared IDL repository may be hosted separately from the services.
+		idlCI = "both"
 	}
 	if _, ok := vars["GoPrivate"]; !ok && ws.GoPrivate {
 		vars["GoPrivate"] = workspace.OrgPattern(module)
@@ -217,15 +220,28 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 
 	// 2 + 3: shared checkouts.
 	idlDir := filepath.Join(wsDir, "idl")
+	newIDL := false
 	if err := r.Step("Preparing IDL repository", func(s *ui.Step) error {
 		if ngsFlags.skipIdl {
 			s.Log("skipped (--skip-idl)")
 			return nil
 		}
+		_, statErr := os.Lstat(idlDir)
+		localNew := emptyIDLRepo(ctx, idlDir)
 		if idlRepo == "" {
-			return workspace.EnsureLocalRepo(ctx, idlDir, s.Logf)
+			if err := workspace.EnsureLocalRepo(ctx, idlDir, s.Logf); err != nil {
+				return err
+			}
+			newIDL = localNew
+			return nil
 		}
-		return workspace.EnsureRepo(ctx, idlDir, workspace.RepoURL(cfg.GitHubHost, idlRepo), cfg.GitHubToken, cfg.GitHubHost, s.Logf)
+		if err := workspace.EnsureRepo(ctx, idlDir, workspace.RepoURL(cfg.GitHubHost, idlRepo), cfg.GitHubToken, cfg.GitHubHost, s.Logf); err != nil {
+			return err
+		}
+		// A newly cloned empty remote is a new IDL repository. An existing
+		// local checkout is left alone.
+		newIDL = os.IsNotExist(statErr) && emptyIDLRepo(ctx, idlDir)
+		return nil
 	}); err != nil {
 		return fail(err)
 	}
@@ -320,7 +336,18 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 			s.Log("skipped (--skip-idl)")
 			return nil
 		}
-		return writeIdl(ctx, src, component, in.Manifest.Components[component].Version, idlDir, vars, svcDir, s.Logf)
+		version := in.Manifest.Components[component].Version
+		if newIDL {
+			ciVars := make(map[string]string, len(vars))
+			for k, v := range vars {
+				ciVars[k] = v
+			}
+			ciVars["CI"] = idlCI
+			if err := writeIDLCI(ctx, src, component, version, idlDir, ciVars, svcDir, s.Logf); err != nil {
+				return err
+			}
+		}
+		return writeIdl(ctx, src, component, version, idlDir, vars, svcDir, s.Logf)
 	}); err != nil {
 		return fail(err)
 	}

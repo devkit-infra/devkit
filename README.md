@@ -428,6 +428,42 @@ Both pipelines reject committed `go.mod` `replace` directives that point to
 local paths. See [docs/forking.md](docs/forking.md#shared-libraries) for
 publishing shared libraries and configuring `GOPRIVATE`.
 
+### IDL compatibility and SDK publishing
+
+A new IDL repository gets GitHub and GitLab pipelines that reject incompatible
+Thrift changes. See [docs/idl-compat.md](docs/idl-compat.md) for
+`devkit lint --idl-base <ref>` and the retired-fields record.
+
+Gateway services (`hertz-service`) have an optional `publish-sdk` job in both
+pipelines. It is disabled by default. To enable it, set these CI variables
+(GitHub repository or organization variables; GitLab CI/CD variables):
+
+| Variable | Meaning |
+|----------|---------|
+| `PUBLISH_SDK` | `true` enables publishing |
+| `NPM_REGISTRY` | HTTPS URL of the private npm registry, for example `https://npm.pkg.github.com` or `https://gitlab.example.com/api/v4/projects/123/packages/npm/` |
+| `SDK_NPM_SCOPE` | npm scope, for example `@shop` |
+| `SDK_GATEWAYS` | optional comma-separated gateways; default: this gateway's `API_IDL_DIR` |
+| `SDK_AUDIENCES` | optional comma-separated audiences; default: every `@audience` declared by the gateway |
+| `NPM_TOKEN` | publishing token: a GitHub secret or a masked GitLab CI/CD variable |
+
+Without `NPM_TOKEN`, GitHub uses `GITHUB_TOKEN` and GitLab uses `CI_JOB_TOKEN`;
+the target registry must accept that token and grant it publishing permission.
+Configure the registry and its packages as private.
+
+The job runs only for version tags such as `v1.2.3` or `v1.2.3-rc.1`, after the
+build and tests, and never for pull requests or merge requests. It exports a
+separate filtered OpenAPI document for each gateway and audience and uses
+`openapi-typescript` 7.13.0 to generate `<scope>/<gateway>-<audience>`. Each
+package contains the API types, the `ApiResponse<T>` envelope, `ErrorCodes` and
+`ErrorMessages`. Mark gateway methods with `// @audience <name>` and list their
+error codes with `// @errors <name-or-code>, ...`. To generate packages locally
+without publishing:
+
+```sh
+SDK_NPM_SCOPE=@shop node scripts/publish-sdk.mjs generate output/sdk
+```
+
 ## Tools are installed for you
 
 `ngs` checks git, Go, `kitex` and `thriftgo` first (`nas` also `hz`). A missing Go is

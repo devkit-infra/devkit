@@ -27,7 +27,15 @@ type File struct {
 	Enums      []string
 	EnumDecls  []Enum
 
-	comment map[int]bool // the lines that hold a comment and nothing else
+	comment  map[int]bool // the lines that hold a comment and nothing else
+	comments []commentSpan
+	src      string
+}
+
+type commentSpan struct {
+	start, end int
+	line       int
+	text       string
 }
 
 // Namespace is a `namespace <scope> <name>` directive.
@@ -63,34 +71,49 @@ type Typedef struct {
 
 // Enum is an `enum <name> { ... }` declaration.
 type Enum struct {
-	Name string
-	Line int
+	Name   string
+	Line   int
+	Values []EnumValue
+}
+
+// EnumValue is one member of an enum with its numeric value.
+type EnumValue struct {
+	Name  string
+	Value string
+	Line  int
 }
 
 // Struct is a struct, a union or an exception.
 type Struct struct {
-	Kind   string // "struct", "union", "exception"
-	Name   string
-	Line   int // of the keyword, 1-based like every line here
-	Fields []Field
+	Kind       string // "struct", "union", "exception"
+	Name       string
+	Line       int // of the keyword, 1-based like every line here
+	Fields     []Field
+	Deprecated bool
 }
 
 // Field is a field of a struct.
 type Field struct {
-	ID       string
-	Optional bool
-	Type     string // "i64", "common.Money", "map<string, i64>"
-	Name     string
-	Line     int
-	Source   string // the text it stands on, comments included
+	ID         string
+	Optional   bool
+	Required   bool
+	Deprecated bool
+	Type       string // "i64", "common.Money", "map<string, i64>"
+	Name       string
+	Line       int
+	Source     string // the text it stands on, comments included
+	// WireAnnotations are the HTTP binding annotations of the field.
+	WireAnnotations map[string]string
 }
 
 // Service is a service block.
 type Service struct {
-	Name    string
-	Line    int
-	Source  string // from the keyword to the opening brace, comments included
-	Methods []Method
+	Name       string
+	Line       int
+	Source     string // from the keyword to the opening brace, comments included
+	Methods    []Method
+	Extends    string
+	Deprecated bool
 }
 
 // Method is a method of a service.
@@ -100,8 +123,14 @@ type Method struct {
 	Returns string
 	Request string // the type of the first argument, "" when it takes none
 	Routes  []Route
-	Line    int
-	Source  string // the text it stands on, comments included
+	Args    []Field
+	Throws  []Field
+	Oneway  bool
+	// WireAnnotations are the annotations that change how a field is sent or
+	// bound over HTTP, keyed by annotation name.
+	WireAnnotations map[string]string
+	Line            int
+	Source          string // the text it stands on, comments included
 	// Comment is the block of comment lines directly above it, as written; a
 	// blank line ends the block.
 	Comment []string
@@ -137,9 +166,9 @@ func ParseFragment(src string) *File {
 }
 
 func parse(src string, fragment bool) *File {
-	f := &File{Lines: strings.Split(src, "\n")}
+	f := &File{Lines: strings.Split(src, "\n"), src: src}
 	p := parser{file: f}
-	p.toks, f.comment = scan(src)
+	p.toks, f.comment, f.comments = scanAll(src)
 	var orphans []Method
 	for !p.end() {
 		at := p.at
@@ -155,12 +184,16 @@ func parse(src string, fragment bool) *File {
 		case t.text == "enum", t.text == "senum":
 			p.at++
 			name := p.next()
+			p.skipTo("{")
+			body := p.group()
 			if name.text != "" {
 				f.Enums = append(f.Enums, name.text)
-				f.EnumDecls = append(f.EnumDecls, Enum{Name: name.text, Line: t.line})
+				e := Enum{Name: name.text, Line: t.line}
+				if t.text == "enum" {
+					e.Values = enumValues(body)
+				}
+				f.EnumDecls = append(f.EnumDecls, e)
 			}
-			p.skipTo("{")
-			p.group()
 		case t.text == "namespace":
 			p.at++
 			scope := p.next()
@@ -363,13 +396,30 @@ func (p *parser) typedef(keyword token) {
 func (p *parser) structure(keyword token) {
 	name := p.next()
 	p.skipTo("{")
-	p.file.Structs = append(p.file.Structs, Struct{Kind: keyword.text, Name: name.text, Line: keyword.line, Fields: p.file.fields(p.group())})
+	body := p.group()
+	end := name.end
+	if p.at > 0 && p.at <= len(p.toks) {
+		end = p.toks[p.at-1].end
+	}
+	var annotations []token
+	if p.is("(") {
+		annotations = p.group()
+		end = p.toks[p.at-1].end
+	}
+	p.file.Structs = append(p.file.Structs, Struct{Kind: keyword.text, Name: name.text, Line: keyword.line, Fields: p.file.fields(body),
+		Deprecated: hasDeprecatedAnnotation(annotations) || p.file.deprecated(keyword, end, false)})
 }
 
 func (p *parser) service(keyword token) {
 	name := p.next()
+	extends := ""
+	if p.is("extends") {
+		p.at++
+		extends = p.next().text
+	}
 	p.skipTo("{") // past `extends other.Service`
-	s := Service{Name: name.text, Line: keyword.line, Source: p.file.text(keyword.line, p.peek().line)}
+	s := Service{Name: name.text, Line: keyword.line, Source: p.file.text(keyword.line, p.peek().line), Extends: extends,
+		Deprecated: p.file.deprecated(keyword, name.end, false)}
 	body := parser{file: p.file, toks: p.group()}
 	for !body.end() {
 		if m, ok := body.method(); ok {
@@ -506,16 +556,20 @@ func (p *parser) method() (Method, bool) {
 		p.group()
 		return Method{}, false
 	}
-	m := Method{Name: head[len(head)-1].text, Returns: join(head[:len(head)-1]), Line: p.toks[from].line}
-	if args := p.file.fields(p.group()); len(args) > 0 {
-		m.Request = args[0].Type
+	m := Method{Name: head[len(head)-1].text, Returns: join(head[:len(head)-1]), Line: p.toks[from].line,
+		Oneway: p.toks[from].is("oneway")}
+	m.Args = p.file.fields(p.group())
+	if len(m.Args) > 0 {
+		m.Request = m.Args[0].Type
 	}
 	if p.is("throws") {
 		p.at++
-		p.group()
+		m.Throws = p.file.fields(p.group())
 	}
 	if p.is("(") {
-		m.Routes = routes(p.group())
+		annotations := p.group()
+		m.Routes = routes(annotations)
+		m.WireAnnotations = p.file.wireAnnotations(annotations)
 	}
 	if p.is(",") || p.is(";") {
 		p.at++
@@ -550,7 +604,9 @@ func (f *File) fields(toks []token) []Field {
 			p.at++
 		}
 		if p.is("required") || p.is("optional") {
-			fd.Optional = p.next().text == "optional"
+			req := p.next().text
+			fd.Optional = req == "optional"
+			fd.Required = req == "required"
 		}
 		fd.Type = p.readType()
 		if p.is("(") { // annotations of the type
@@ -568,8 +624,11 @@ func (f *File) fields(toks []token) []Field {
 				p.at++
 			}
 		}
+		annotationDeprecated := false
 		if p.is("(") {
-			p.group()
+			annotations := p.group()
+			annotationDeprecated = hasDeprecatedAnnotation(annotations)
+			fd.WireAnnotations = f.wireAnnotations(annotations)
 		}
 		if p.is(",") || p.is(";") {
 			p.at++
@@ -578,6 +637,7 @@ func (f *File) fields(toks []token) []Field {
 		if name.text != "" {
 			fd.Name, fd.Line = name.text, p.toks[from].line
 			fd.Source = f.text(fd.Line, p.toks[p.at-1].line)
+			fd.Deprecated = annotationDeprecated || f.deprecated(p.toks[from], p.toks[p.at-1].end, true)
 			out = append(out, fd)
 		}
 	}
@@ -620,9 +680,10 @@ func (f *File) commentAbove(line int) []string {
 // token is a word (service, common.Money, 12), a mark ({, <, =) or the content
 // of a quoted string.
 type token struct {
-	text   string
-	quoted bool
-	line   int
+	text       string
+	quoted     bool
+	line       int
+	start, end int // byte offsets in the source
 }
 
 func (t token) is(text string) bool { return !t.quoted && t.text == text }
@@ -641,11 +702,12 @@ func join(toks []token) string {
 
 // scan splits src into tokens. comments are the lines on which a comment
 // stands alone.
-func scan(src string) (toks []token, comments map[int]bool) {
+func scanAll(src string) (toks []token, comments map[int]bool, spans []commentSpan) {
 	comments = map[int]bool{}
 	line := 1
 	for i := 0; i < len(src); {
 		from := i
+		before, startLine := len(toks), line
 		switch c := src[i]; {
 		case c == '\n':
 			line++
@@ -655,8 +717,10 @@ func scan(src string) (toks []token, comments map[int]bool) {
 		case c == '#' || strings.HasPrefix(src[i:], "//"):
 			i = until(src, i, "\n")
 			comments[line] = true
+			spans = append(spans, commentSpan{from, i, startLine, src[from:i]})
 		case strings.HasPrefix(src[i:], "/*"):
 			i = min(until(src, i+2, "*/")+2, len(src))
+			spans = append(spans, commentSpan{from, i, startLine, src[from:i]})
 			for end := line + strings.Count(src[from:i], "\n"); ; line++ {
 				comments[line] = true
 				if line == end {
@@ -681,11 +745,14 @@ func scan(src string) (toks []token, comments map[int]bool) {
 			i++
 			toks = append(toks, token{text: src[from:i], line: line})
 		}
+		if len(toks) > before {
+			toks[before].start, toks[before].end = from, i
+		}
 	}
 	for _, t := range toks {
 		delete(comments, t.line)
 	}
-	return toks, comments
+	return toks, comments, spans
 }
 
 // until is the position of the next mark in src from i on, the end of src when
