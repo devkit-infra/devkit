@@ -129,14 +129,14 @@ func TestIDLCompatDeleteStructRequiresOwnDeprecation(t *testing.T) {
 				}
 				return
 			}
-		if tc.allowed {
-			if got != "" {
-				t.Fatalf("unexpected findings:\n%s", got)
+			if tc.allowed {
+				if got != "" {
+					t.Fatalf("unexpected findings:\n%s", got)
+				}
+			} else if !strings.Contains(got, "Old was deleted") {
+				t.Fatalf("want deleted struct finding, got:\n%s", got)
 			}
-		} else if !strings.Contains(got, "Old was deleted") {
-			t.Fatalf("want deleted struct finding, got:\n%s", got)
-		}
-	})
+		})
 	}
 }
 
