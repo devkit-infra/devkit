@@ -104,6 +104,8 @@ idl_repo: "git@gitlab.yourcompany.com:shop/idl.git"     # 或 GitHub 上的 owne
     repo/repo.go            归你：数据库访问，一张表一个文件
     app/jobs.go             归你：定时任务（名字、cron、超时、函数）
     app/verify.go           归你：--verify 跑的部署后检查
+    migrations/             可选，归你：发布前由 --migrate 执行的 <version>_<description>.up.sql
+    deploy/                 ArgoCD 和 Helm 发布前迁移 Job 示例
     conf/local.yaml         你自己的电脑（不设置 APP_ENV）：注册到本机的 Nacos；每个配置项都有说明
     conf/dev.yaml           公共开发服务器；地址和密码来自 ${环境变量}
     conf/uat.yaml           验收测试环境

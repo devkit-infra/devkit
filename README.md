@@ -128,6 +128,8 @@ then put `<url>` into `idl_repo` so teammates get the same IDLs. The shared
     repo/repo.go            yours: database access, one file per table
     app/jobs.go             yours: scheduled jobs (name, cron, timeout, function)
     app/verify.go           yours: post-deploy checks run by --verify
+    migrations/             optional, yours: <version>_<description>.up.sql run by --migrate before a release
+    deploy/                 examples of ArgoCD and Helm pre-deploy migration Jobs
     conf/local.yaml         your own machine (no APP_ENV): registers in the Nacos on it; every setting explained
     conf/dev.yaml           the shared development server; addresses and secrets from ${ENV_VARS}
     conf/uat.yaml           user acceptance test
