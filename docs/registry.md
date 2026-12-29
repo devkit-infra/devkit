@@ -120,8 +120,13 @@ Variables available in templates:
 | `.ComponentVersion` | from component.json                             |
 | `.<Var>`            | each entry of `vars`                            |
 
-Both service templates declare `AuthIssuer`, which `ngs` and `nas` fill from
-the project directory name or reuse from an existing service in the project.
+Both service templates declare `AuthIssuer`, which `ngs` and `nas` fill with
+the project's issuer: `project.auth_issuer` of the IDL repository's
+`devkit.yaml`, else the one issuer the existing services agree on, else the
+project directory name in a project that does not authenticate yet. Where the
+existing services disagree or name none while authentication is on, the value
+is `${AUTH_JWT_ISSUER:-}` and the command says so (see
+[forking.md](forking.md#identity-settings)).
 It is written to `auth.issuer` and `identity.issuer`; override it with
 `--set AuthIssuer=<issuer>` or `vars.AuthIssuer` in the project's `devkit.yaml`.
 `.Project` remains the base name of the service directory.

@@ -110,9 +110,15 @@ the new devkit release.
 ## Identity settings
 
 devkit-common v0.86.0 has no project-specific default issuer, audience or
-service identity directory. New services receive an issuer derived from the
-project directory name (or reused from an existing service in the project);
-`--set AuthIssuer=<issuer>` overrides it. Before upgrading existing services,
+service identity directory. A new service receives the project's issuer:
+`project.auth_issuer` in the IDL repository's `devkit.yaml` when it is set,
+else the one issuer the project's existing services name, else, in a project
+whose services do not authenticate yet, the project directory's name.
+`--set AuthIssuer=<issuer>` overrides it. devkit does not guess where the
+existing services disagree, or have authentication on and name no issuer (they
+ran on the former default): the new service then reads `AUTH_JWT_ISSUER`, does
+not start without it, and `ngs` / `nas` say so. Set `project.auth_issuer` once
+and every later service gets it. Before upgrading existing services,
 follow the upgrade instructions in the service's `conf/README.md`.
 
 ## Shared libraries

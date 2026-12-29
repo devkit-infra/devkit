@@ -149,8 +149,9 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 	// .Project is the service directory; the issuer must be the same for
 	// every service of the project. An explicit --set AuthIssuer=... (including
 	// empty) is respected without falling back to the directory name.
+	issuerNote := ""
 	if _, explicit := vars["AuthIssuer"]; !explicit {
-		vars["AuthIssuer"] = projectIssuer(wsDir)
+		vars["AuthIssuer"], issuerNote = projectIssuer(wsDir)
 	}
 	// The CI templates need the IDL project's path (owner/repo or group/project),
 	// not its clone URL, and which platform to generate a pipeline for.
@@ -405,6 +406,10 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 	fmt.Println()
 	if hint := deps.PathHint(statuses); hint != "" {
 		fmt.Println(ui.Stdout.Attention(hint))
+		fmt.Println()
+	}
+	if issuerNote != "" {
+		fmt.Println(ui.Stdout.Attention("issuer: " + issuerNote))
 		fmt.Println()
 	}
 	st := ui.Stdout

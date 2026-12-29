@@ -92,9 +92,12 @@ make build
 ## 身份配置
 
 devkit-common v0.86.0 不再提供特定项目的默认签发方、受众或服务身份目录。
-新服务会根据项目目录名生成签发方（或沿用项目中已有服务的签发方）；
-可用 `--set AuthIssuer=<issuer>` 覆盖。升级已有服务前，请按照服务中
-`conf/README.zh-CN.md` 的升级说明操作。
+新服务拿到的是项目的签发方：IDL 仓库 `devkit.yaml` 里的 `project.auth_issuer`；没有设置时，
+取项目中已有服务一致写明的那个签发方；项目里还没有服务启用认证时，取项目目录名。
+可用 `--set AuthIssuer=<issuer>` 覆盖。已有服务写的签发方不一致，或者启用了认证却没有写签发方
+（它们之前用的是旧的默认值）时，devkit 不去猜：新服务改为读取 `AUTH_JWT_ISSUER`，没有它就不启动，
+`ngs` / `nas` 会说明这一点。设置一次 `project.auth_issuer`，之后的每个服务都会用它。
+升级已有服务前，请按照服务中 `conf/README.zh-CN.md` 的升级说明操作。
 
 ## 共享库
 
