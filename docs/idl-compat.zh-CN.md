@@ -82,6 +82,10 @@ GitHub 和 GitLab 流水线以及空的 `retired-fields.json`。显式设置 `CI
 流水线会将 pull request 和 merge request 与目标分支比较，并将默认分支上的推送与前一个提交比较。
 新仓库的首次推送没有基线，会跳过比较。这些流水线需要 devkit v0.41.0 或更高版本。
 
+流水线里写明了它运行的 devkit 版本（`DEVKIT_VERSION`），即创建仓库时模板的版本。这些文件只写一次，
+`devkit update` 不会改 IDL 仓库，所以这个版本要手工提高。什么时候该改由服务里的 `devkit lint` 提示：
+IDL 流水线运行的 devkit 比服务模板的版本旧时，规则 `idl-ci-version` 会报出来，并给出应当写入的版本。
+
 要为已有 IDL 仓库添加此检查，请从 devkit-registry 的
 `components/kitex-service/idl-ci/` 或 `components/hertz-service/idl-ci/` 复制文件，
 渲染后与已有 CI 配置合并。创建第一个服务后，请自行提交 IDL 文件。

@@ -95,6 +95,13 @@ and pushes to the default branch with the previous commit. The first push of a
 new repository has no baseline and skips the comparison. The pipelines require
 devkit v0.41.0 or later.
 
+The pipelines name the devkit they run (`DEVKIT_VERSION`): the version of the
+template the repository was created with. They are written once and `devkit
+update` does not touch the IDL repository, so the version is raised by hand.
+`devkit lint` in a service says when: rule `idl-ci-version` reports an IDL
+pipeline that runs an older devkit than the service's template, with the
+version to write there.
+
 To add the check to an existing IDL repository, copy the files from
 `components/kitex-service/idl-ci/` or `components/hertz-service/idl-ci/` in
 devkit-registry, render them, and merge them with any existing CI configuration.

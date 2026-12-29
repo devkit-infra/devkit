@@ -371,6 +371,7 @@ func Run(o Options) ([]Finding, error) {
 	out = append(out, checkLocalLoopback(o.Root)...)
 	out = append(out, checkAutoTimeDefault(o.Root, o.LibDir, service, goFiles, o.ModelOwners)...)
 	out = append(out, checkCommonVersion(o.Root, m)...)
+	out = append(out, checkIDLCIVersion(o.IDLDir, m)...)
 	if o.NoLocalReplace {
 		out = append(out, checkLocalReplace(o.Root)...)
 	}
