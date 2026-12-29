@@ -40,7 +40,8 @@ GitLab.
 The GitHub owner `devkit-infra` is baked into go.mod, Makefile, goreleaser,
 install.sh, buildinfo and every import. It is the real owner, not a
 placeholder. `scripts/set-org.sh <owner>` exists only for someone forking the
-project; never change the owner piecemeal.
+project; never change the owner piecemeal. `scripts/set-org.sh --all <owner>` updates all three sibling
+repositories; `--dry-run` previews the change.
 
 The current version is what `git tag --sort=-creatordate | head -1` says (`v0.38.0` on
 2026-12-24). The first releases, `v0.1.0` and `v0.1.1`, date from 2026-09-19: `v0.1.0` shipped

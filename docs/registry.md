@@ -120,6 +120,12 @@ Variables available in templates:
 | `.ComponentVersion` | from component.json                             |
 | `.<Var>`            | each entry of `vars`                            |
 
+Both service templates declare `AuthIssuer`, which `ngs` and `nas` fill from
+the project directory name or reuse from an existing service in the project.
+It is written to `auth.issuer` and `identity.issuer`; override it with
+`--set AuthIssuer=<issuer>` or `vars.AuthIssuer` in the project's `devkit.yaml`.
+`.Project` remains the base name of the service directory.
+
 Referencing an undefined variable is an error, so typos fail loudly.
 
 | Function | `"order-item"` becomes |

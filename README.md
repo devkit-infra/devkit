@@ -169,6 +169,7 @@ everything in `go.work`, this is for your machine: CI builds a service with the
 `go env -w GOPRIVATE=<gitlab host>` and a `~/.netrc` line with a read token on
 every laptop; the CI templates write their own netrc from the job token. (A
 legacy `common/` module is still listed when it exists; new projects use `lib/`.)
+See [docs/forking.md](docs/forking.md#shared-libraries) for the publishing steps.
 
 Do not edit `kit-common/`: a change there affects builds on your machine only.
 devkit never discards such a change, but `update` and `update --check` call it
@@ -413,6 +414,10 @@ assume a project named `idl` next to the service (`<group>/idl` on GitLab,
 `<owner>/idl` on GitHub). On GitLab the IDL project must allow the service's
 job token: IDL project → Settings → CI/CD → Job token permissions.
 
+Both pipelines reject committed `go.mod` `replace` directives that point to
+local paths. See [docs/forking.md](docs/forking.md#shared-libraries) for
+publishing shared libraries and configuring `GOPRIVATE`.
+
 ## Tools are installed for you
 
 `ngs` checks git, Go, `kitex` and `thriftgo` first (`nas` also `hz`). A missing Go is
@@ -631,4 +636,7 @@ tagging, since release tags are never moved.
 
 Forking: the GitHub owner `devkit-infra` appears in the module path, `install.sh`,
 the release configuration and the default registry. `scripts/set-org.sh
-<your-github-owner>` rewrites all of them.
+<your-github-owner>` rewrites all of them. Add `--all` to update
+`devkit`, `devkit-common` and `devkit-registry` together, and `--dry-run` to
+preview the changes. See [docs/forking.md](docs/forking.md) for the complete
+process, including the signing key and republishing.
