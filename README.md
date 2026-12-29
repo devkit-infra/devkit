@@ -88,6 +88,10 @@ Both kinds of service serve `/healthz` (liveness) and `/readyz` (readiness) on
 the metrics port; HTTP services also serve them on their own port. The
 generated `conf/README.md` contains the Kubernetes probe configuration.
 
+Both kinds of service support optional dynamic tenants: `tenant.dynamic: true`
+resolves the tenant of each request from its domain. The default keeps the
+static tenant of `TENANT_CODE`. See the generated `conf/README.md`.
+
 **3. Optional: project settings**
 
 The first run writes a commented `devkit.yaml` next to your services. Edit it

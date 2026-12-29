@@ -68,6 +68,9 @@ curl 'http://127.0.0.1:8080/ping?message=hi'
 两种服务都在指标端口提供 `/healthz`（存活）和 `/readyz`（就绪）；HTTP 服务在自己的端口上也提供这两个探针。
 生成的 `conf/README.zh-CN.md` 中有 Kubernetes 探针配置。
 
+两种服务都支持可选的动态租户：`tenant.dynamic: true` 根据域名解析每个请求的租户。
+默认继续使用 `TENANT_CODE` 指定的静态租户。详见生成的 `conf/README.zh-CN.md`。
+
 **3. 可选：项目设置**
 
 第一次执行会在服务旁边生成一份带注释的 `devkit.yaml`。等你确定代码放在哪里之后再编辑它；另一个项目就是另一个目录，里面放它自己的 `devkit.yaml`。
