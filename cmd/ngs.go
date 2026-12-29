@@ -146,6 +146,11 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 	}
 	vars["Service"] = name
 	vars["Module"] = module
+	// .Project is the service directory; the issuer must be the same for
+	// every service of the project.
+	if vars["AuthIssuer"] == "" {
+		vars["AuthIssuer"] = projectIssuer(wsDir)
+	}
 	// The CI templates need the IDL project's path (owner/repo or group/project),
 	// not its clone URL, and which platform to generate a pipeline for.
 	if _, ok := vars["IdlRepo"]; !ok {

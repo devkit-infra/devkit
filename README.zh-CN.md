@@ -122,6 +122,7 @@ idl_repo: "git@gitlab.yourcompany.com:shop/idl.git"     # 或 GitHub 上的 owne
 目录叫 `kit-common/`，是因为项目通常有自己的 `common`，那个名字留给你。用旧版 devkit 创建的项目，共享库检出在 `common/` 里：下一次 `devkit update`（或 `ngs` / `nas`）会把它连同里面的全部内容改名为 `kit-common/`，并重写 `go.work`。不是共享库检出的 `common/` 永远不会被碰。
 
 你们自己的共用 Go 代码放在项目目录下的 `lib/` 模块（有 `lib/go.mod`）：每个服务都可以 import 的纯函数（赔率换算、结算规则），打 git tag 发版，各服务在 `go.mod` 里按版本引用。只要 `lib/go.mod` 存在，`ngs`、`nas` 和 `update` 也会把 `./lib` 写进 `go.work`：引用它的服务直接按这个目录编译，"跳转到定义"也落在这里；新建 `lib/` 之后执行一次 `devkit update`，手动加进去的行会在下次重写时丢失。和 `go.work` 里的其他内容一样，这只对你的电脑生效：CI 编译服务时用的是该服务 `go.mod` 里要求的 `lib` 版本。`lib` 放在私有 GitLab 上时，每台电脑要 `go env -w GOPRIVATE=<GitLab 域名>` 并在 `~/.netrc` 加一行只读 token；CI 模板用 job token 自己写 netrc。（旧项目的 `common/` 模块存在时仍会被列出；新项目用 `lib/`。）
+发布步骤见 [docs/forking.zh-CN.md](docs/forking.zh-CN.md#共享库)。
 
 不要修改 `kit-common/`：那里的改动只影响你本机的编译结果。devkit 不会丢弃这类改动，但 `update` 和 `update --check` 会明确提示。对库的修改应当提交到它自己的仓库，通过发布新版本到达所有人。`GOWORK=off go build ./...` 可以按 CI 的方式编译。
 
@@ -196,6 +197,8 @@ CI 按这个 IDL 提交构建，锁落后于检出或该提交还没推到服务
 确定之后，在服务目录里去掉多余的那份：`devkit update --force --set CI=gitlab`（也可以是 `github`、`both`、`none`）。想为整个项目预先指定，在 `devkit.yaml` 里写 `vars: {CI: gitlab}`。
 
 因为生成的代码不提交，两种流水线都会先拉取共用的 IDL 项目，执行 `make tools && make gen`，再编译和测试。IDL 项目的路径取自 `idl_repo`；没有配置 `idl_repo` 时，默认认为服务旁边有一个名为 `idl` 的项目（GitLab 上是 `<分组>/idl`，GitHub 上是 `<所有者>/idl`）。在 GitLab 上，IDL 项目需要放行服务项目的 job token：IDL 项目 → Settings → CI/CD → Job token permissions。
+
+两种流水线都会拒绝已提交的 `go.mod` 中指向本地路径的 `replace` 指令。发布共享库和配置 `GOPRIVATE` 的方法见 [docs/forking.zh-CN.md](docs/forking.zh-CN.md#共享库)。
 
 ## 工具会自动装好
 
@@ -344,4 +347,4 @@ export DEVKIT_REGISTRY_DIR=$PWD/../devkit-registry    # 使用本地模板
 
 推送 `vX.Y.Z` tag：GitHub Actions 先在该标签提交上完整运行 `ci.yml`（单测、`go vet`、`govulncheck` 与端到端测试），通过后才在最小写权限下运行 goreleaser 发布 `devkit_<os>_<arch>.tar.gz` 和 `checksums.txt`，供 `install.sh` 和 `self-update` 下载。打 tag 之前仍应先等 `main` 上的 `ci` 变绿，已打的 tag 从不移动。
 
-如果要 fork：GitHub 所有者 `devkit-infra` 出现在 module 路径、`install.sh`、发布配置和默认 registry 里，`scripts/set-org.sh <你的GitHub用户名或组织名>` 可以一次性全部改掉。
+如果要 fork：GitHub 所有者 `devkit-infra` 出现在 module 路径、`install.sh`、发布配置和默认 registry 里，`scripts/set-org.sh <你的GitHub用户名或组织名>` 可以一次性全部改掉。加 `--all` 会同时更新 `devkit`、`devkit-common` 和 `devkit-registry`，加 `--dry-run` 可预览更改。完整流程（包括签名密钥和重新发布）见 [docs/forking.zh-CN.md](docs/forking.zh-CN.md)。
