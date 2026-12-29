@@ -65,6 +65,9 @@ curl 'http://127.0.0.1:8080/ping?message=hi'
 服务用 `kitex` 生成客户端。配置、Nacos、日志（从 HTTP 请求到最后一个 RPC 服务是同一个
 `trace_id`）和优雅退出都与 RPC 服务相同；`hz` 和其他工具一样会自动安装。
 
+两种服务都在指标端口提供 `/healthz`（存活）和 `/readyz`（就绪）；HTTP 服务在自己的端口上也提供这两个探针。
+生成的 `conf/README.zh-CN.md` 中有 Kubernetes 探针配置。
+
 **3. 可选：项目设置**
 
 第一次执行会在服务旁边生成一份带注释的 `devkit.yaml`。等你确定代码放在哪里之后再编辑它；另一个项目就是另一个目录，里面放它自己的 `devkit.yaml`。

@@ -84,6 +84,10 @@ the project's Thrift IDL with Hertz annotations (`api.get="/user/:id"`);
 `trace_id` from the HTTP request to the last RPC service) and the graceful stop
 are those of an RPC service; `hz` is installed for you like the other tools.
 
+Both kinds of service serve `/healthz` (liveness) and `/readyz` (readiness) on
+the metrics port; HTTP services also serve them on their own port. The
+generated `conf/README.md` contains the Kubernetes probe configuration.
+
 **3. Optional: project settings**
 
 The first run writes a commented `devkit.yaml` next to your services. Edit it
