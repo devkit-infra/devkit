@@ -27,7 +27,7 @@ field names in `go.tag`. Other tags, such as `db` and `validate`, are ignored. C
 Adding an annotation that preserves the existing field name is allowed.
 Enum values are compared numerically: decimal and hexadecimal (`0x`, `0X`)
 representations of the same value are equivalent, including negative values.
-Decimal values with leading zeros remain decimal.
+Integer literals follow thriftgo 0.4.5: hexadecimal (`0x`/`0X`), leading-zero octal (for example `010` equals `8`), and decimal.
 
 Error codes are read from `lint.errors_dir` in the IDL repository's `devkit.yaml`,
 or from `errors/` when that setting is absent. Adding optional fields, methods and

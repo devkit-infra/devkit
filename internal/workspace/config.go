@@ -44,6 +44,9 @@ type Config struct {
 	// for `devkit takeover` ("takeover@10.0.0.5"). Comes from the IDL
 	// repository's devkit.yaml `project:` block. [takeover]
 	TakeoverSSH string `yaml:"takeover_ssh,omitempty"`
+	// AuthIssuer is the shared JWT issuer (auth.issuer / identity.issuer) for
+	// every service of the project. Comes from idl/devkit.yaml `project:`.
+	AuthIssuer string `yaml:"auth_issuer,omitempty"`
 }
 
 // IDLDir is the directory of a project that holds the checkout of its IDL
@@ -151,6 +154,9 @@ func LoadConfig(dir string) (*Config, error) {
 			}
 			if cfg.TakeoverSSH == "" {
 				cfg.TakeoverSSH = sp.TakeoverSSH
+			}
+			if cfg.AuthIssuer == "" {
+				cfg.AuthIssuer = sp.AuthIssuer
 			}
 			if len(sp.Vars) > 0 {
 				if cfg.Vars == nil {

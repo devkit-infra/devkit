@@ -24,12 +24,12 @@ func newFixture(t *testing.T) *fixture {
 	f.write("devkit/go.mod", "module github.com/devkit-infra/devkit\n", 0o644)
 	f.write("devkit-common/go.mod", "module github.com/devkit-infra/devkit-common\n", 0o644)
 	f.write("devkit-registry/registry.json", "{\"owner\": \"devkit-infra\"}\n", 0o644)
-	f.write("devkit-registry/components/readme", "devkit-infra\n", 0o644)
+	f.write("devkit-registry/components/readme", "github.com/devkit-infra/devkit-registry\n", 0o644)
 	for _, r := range []string{"devkit", "devkit-common", "devkit-registry"} {
-		f.write(r+"/dir with spaces/a file *.txt", "devkit-infra one\ndevkit-infra two", 0o755)
-		f.write(r+"/.git/config", "devkit-infra\n", 0o644)
-		f.write(r+"/bin/tool", "devkit-infra\n", 0o644)
-		f.write(r+"/dist/tool", "devkit-infra\n", 0o644)
+		f.write(r+"/dir with spaces/a file *.txt", "devkit-infra/devkit one\ngithub.com/devkit-infra/two", 0o755)
+		f.write(r+"/.git/config", "github.com/devkit-infra/devkit\n", 0o644)
+		f.write(r+"/bin/tool", "github.com/devkit-infra/devkit\n", 0o644)
+		f.write(r+"/dist/tool", "github.com/devkit-infra/devkit\n", 0o644)
 		f.write(r+"/unrelated.txt", "nothing here\n", 0o644)
 	}
 	return f
@@ -110,7 +110,7 @@ func TestSetOrgSingleRepository(t *testing.T) {
 	if got := f.read("devkit/go.mod"); got != "module github.com/acme-inc/devkit\n" {
 		t.Errorf("devkit go.mod = %q", got)
 	}
-	if got := f.read("devkit/dir with spaces/a file *.txt"); got != "acme-inc one\nacme-inc two" {
+	if got := f.read("devkit/dir with spaces/a file *.txt"); got != "acme-inc/devkit one\ngithub.com/acme-inc/two" {
 		t.Errorf("file with spaces = %q", got)
 	}
 	if got := f.read("devkit-common/go.mod"); !strings.Contains(got, "devkit-infra") {
@@ -152,11 +152,11 @@ func TestSetOrgAllAndDryRun(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	for _, r := range []string{"devkit", "devkit-common", "devkit-registry"} {
-		if got := f.read(r + "/dir with spaces/a file *.txt"); got != "acme-inc one\nacme-inc two" {
+		if got := f.read(r + "/dir with spaces/a file *.txt"); got != "acme-inc/devkit one\ngithub.com/acme-inc/two" {
 			t.Errorf("%s: %q", r, got)
 		}
 		for _, skipped := range []string{".git/config", "bin/tool", "dist/tool"} {
-			if got := f.read(r + "/" + skipped); got != "devkit-infra\n" {
+			if got := f.read(r + "/" + skipped); got != "github.com/devkit-infra/devkit\n" {
 				t.Errorf("%s/%s changed: %q", r, skipped, got)
 			}
 		}
@@ -257,8 +257,8 @@ func TestSetOrgBinaryAndNonUTF8Files(t *testing.T) {
 			binary := "devkit-infra\x00binary\xff"
 			for _, r := range repos {
 				f.write(r+"/image.bin", binary, 0o444)
-				f.write(r+"/latin.txt", "devkit-infra \xff\n", 0o644)
-				f.write(r+"/utf8.txt", "devkit-infra 中文\n", 0o644)
+				f.write(r+"/latin.txt", "devkit-infra/devkit \xff\n", 0o644)
+				f.write(r+"/utf8.txt", "devkit-infra/devkit 中文\n", 0o644)
 			}
 			cmd := exec.Command("sh", append([]string{filepath.Join(f.root, "devkit/scripts/set-org.sh")}, args...)...)
 			cmd.Env = append(os.Environ(), "LC_ALL=en_US.UTF-8")
@@ -273,10 +273,10 @@ func TestSetOrgBinaryAndNonUTF8Files(t *testing.T) {
 				if strings.Contains(string(out), "image.bin") {
 					t.Errorf("binary file listed:\n%s", out)
 				}
-				if got := f.read(r + "/latin.txt"); got != "acme-inc \xff\n" {
+				if got := f.read(r + "/latin.txt"); got != "acme-inc/devkit \xff\n" {
 					t.Errorf("%s non-UTF-8 text = %q", r, got)
 				}
-				if got := f.read(r + "/utf8.txt"); got != "acme-inc 中文\n" {
+				if got := f.read(r + "/utf8.txt"); got != "acme-inc/devkit 中文\n" {
 					t.Errorf("%s UTF-8 text = %q", r, got)
 				}
 			}
@@ -334,7 +334,7 @@ func TestSetOrgSameOwner(t *testing.T) {
 		if out, err := f.run("acme-inc"); err != nil {
 			t.Fatalf("%v\n%s", err, out)
 		}
-		if got := f.read("devkit/dir with spaces/a file *.txt"); got != "acme-inc one\nacme-inc two" {
+		if got := f.read("devkit/dir with spaces/a file *.txt"); got != "acme-inc/devkit one\ngithub.com/acme-inc/two" {
 			t.Errorf("single repository = %q", got)
 		}
 	})
@@ -360,7 +360,7 @@ func TestSetOrgAllDifferentSiblingOwners(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%v\n%s", err, out)
 			}
-			if got := f.read(sibling + "/dir with spaces/a file *.txt"); got != "acme-inc one\nacme-inc two" {
+			if got := f.read(sibling + "/dir with spaces/a file *.txt"); got != "acme-inc/devkit one\ngithub.com/acme-inc/two" {
 				t.Errorf("sibling was not updated: %q\n%s", got, out)
 			}
 			if got := f.read("devkit/go.mod"); got != "module github.com/acme-inc/devkit\n" {
@@ -368,6 +368,33 @@ func TestSetOrgAllDifferentSiblingOwners(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("short owner does not corrupt go.mod or golang.org", func(t *testing.T) {
+		f := newFixture(t)
+		f.write("devkit/go.mod", "module github.com/devkit-infra/devkit\n\ngo 1.26.0\n\nrequire golang.org/x/crypto v0.1.0\n", 0o644)
+		if out, err := f.run("go"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if out, err := f.run("acme"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		got := f.read("devkit/go.mod")
+		want := "module github.com/acme/devkit\n\ngo 1.26.0\n\nrequire golang.org/x/crypto v0.1.0\n"
+		if got != want {
+			t.Fatalf("go.mod corrupted:\ngot:\n%s\nwant:\n%s", got, want)
+		}
+	})
+
+	t.Run("all aligns third-party owner when target differs from source_org", func(t *testing.T) {
+		f := newFixture(t)
+		f.write("devkit-common/go.mod", "module github.com/third-org/devkit-common\n", 0o644)
+		if out, err := f.run("--all", "new-org"); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if got := f.read("devkit-common/go.mod"); got != "module github.com/new-org/devkit-common\n" {
+			t.Fatalf("third-party owner not aligned: %q", got)
+		}
+	})
 }
 
 func TestSetOrgDryRunReadOnly(t *testing.T) {

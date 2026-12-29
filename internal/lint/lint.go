@@ -364,6 +364,7 @@ func Run(o Options) ([]Finding, error) {
 	out = append(out, checkLocalLoopback(o.Root)...)
 	out = append(out, checkAutoTimeDefault(o.Root, o.LibDir, service, goFiles, o.ModelOwners)...)
 	out = append(out, checkCommonVersion(o.Root, m)...)
+	out = append(out, checkLocalReplace(o.Root)...)
 	out = append(out, checkCommonCheckout(o.ProjectDir)...)
 	out = append(out, checkTests(o.Root)...)
 	if !isAPIService(m) {

@@ -254,7 +254,18 @@ for f do
     printf '%s\n' "./$rel" > "$SETORG_TMP/label.$n"
   fi
   cp "$f" "$SETORG_TMP/old.$n"
-  sed -e "s#$SETORG_SOURCE#$SETORG_ORG#g" "$SETORG_TMP/old.$n" > "$SETORG_TMP/new.$n"
+  # Anchored replacements only: avoid rewriting unrelated words (e.g. "go 1.26.0"
+  # or "golang.org/...") when the current owner is short or common.
+  sed \
+    -e "s#github\.com/${SETORG_SOURCE}/#github.com/${SETORG_ORG}/#g" \
+    -e "s#${SETORG_SOURCE}/devkit#${SETORG_ORG}/devkit#g" \
+    -e "s#\"owner\"\\([[:space:]]*:[[:space:]]*\\)\"${SETORG_SOURCE}\"#\"owner\"\\1\"${SETORG_ORG}\"#g" \
+    -e "s#source_org='${SETORG_SOURCE}'#source_org='${SETORG_ORG}'#g" \
+    "$SETORG_TMP/old.$n" > "$SETORG_TMP/new.$n"
+  if cmp -s "$SETORG_TMP/old.$n" "$SETORG_TMP/new.$n"; then
+    rm -f "$SETORG_TMP/old.$n" "$SETORG_TMP/new.$n" "$SETORG_TMP/path.$n" "$SETORG_TMP/label.$n"
+    continue
+  fi
   echo "$n" > "$SETORG_TMP/count"
 done
 SCAN
@@ -275,24 +286,19 @@ scan() {
 }
 
 if [ "$all" -eq 1 ]; then
-  if [ "$org" = "$source_org" ]; then
-    # The main repository already has the target owner; bring the remaining
-    # sibling repositories to the same owner.
-    common_org=$(module_owner "$common" devkit-common)
-    reg_org=$(registry_owner)
-    scan "$root" devkit "$current_org"
-    scan "$common" devkit-common "$common_org"
-    case $reg_org in
-      ''|mixed) scan "$registry" devkit-registry "$source_org" ;;
-      *) scan "$registry" devkit-registry "$reg_org" ;;
-    esac
-  else
-    scan "$root" devkit
-    scan "$common" devkit-common
-    scan "$registry" devkit-registry
-  fi
+  # Always detect each repository's own current owner so a repository belonging
+  # to a third owner is also aligned to the target owner.
+  common_org=$(module_owner "$common" devkit-common)
+  [ -n "$common_org" ] || common_org=$source_org
+  reg_org=$(registry_owner)
+  scan "$root" devkit "$current_org"
+  scan "$common" devkit-common "$common_org"
+  case $reg_org in
+    ''|mixed) scan "$registry" devkit-registry "$source_org" ;;
+    *) scan "$registry" devkit-registry "$reg_org" ;;
+  esac
 else
-  scan "$root" devkit
+  scan "$root" devkit "$current_org"
 fi
 
 count=$(cat "$tmp/count")

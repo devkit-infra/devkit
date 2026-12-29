@@ -7,19 +7,12 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"strings"
 
-	"github.com/devkit-infra/devkit/internal/buildinfo"
 	"github.com/devkit-infra/devkit/internal/installer"
 	"github.com/devkit-infra/devkit/internal/registry"
 	"github.com/devkit-infra/devkit/internal/render"
 )
-
-// The first devkit release with lint --idl-base.
-const minIDLCompatDevkit = "v0.41.0"
-
-var releaseVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
 // emptyIDLRepo reports whether dir contains no project files and no commits.
 // An empty remote repository that was just cloned counts as new.
@@ -56,14 +49,32 @@ func emptyIDLRepo(ctx context.Context, dir string) bool {
 	return true
 }
 
-func idlCompatDevkitVersion(template string) string {
-	v := minIDLCompatDevkit
-	for _, candidate := range []string{template, buildinfo.Version} {
-		if releaseVersion.MatchString(candidate) && registry.CompareVersions(candidate, v) > 0 {
-			v = candidate
-		}
+// needsIDLCI reports whether dir is an unborn IDL repository (no commits or
+// refs yet) that still lacks retired-fields.json—for instance after an earlier
+// ngs/nas run allocated ports.yaml and then failed before writing IDL CI.
+func needsIDLCI(ctx context.Context, dir string) bool {
+	if _, err := os.Lstat(filepath.Join(dir, "retired-fields.json")); err == nil {
+		return false
 	}
-	return v
+	if _, err := os.Stat(filepath.Join(dir, ".git")); err != nil {
+		return false
+	}
+	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", "HEAD")
+	cmd.Dir = dir
+	if cmd.Run() == nil {
+		return false
+	}
+	cmd = exec.CommandContext(ctx, "git", "for-each-ref", "--count=1", "--format=%(refname)")
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if err != nil || strings.TrimSpace(string(out)) != "" {
+		return false
+	}
+	return true
+}
+
+func idlCompatDevkitVersion(template string) string {
+	return strings.TrimSpace(template)
 }
 
 // writeIDLCI seeds compatibility pipelines only for a newly created IDL

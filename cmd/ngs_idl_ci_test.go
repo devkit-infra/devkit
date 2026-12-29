@@ -57,11 +57,8 @@ func TestWriteIDLCI(t *testing.T) {
 						t.Errorf("%s: %v", file, err)
 					}
 					if strings.HasSuffix(file, ".yml") || strings.HasSuffix(file, ".yaml") {
-						if !strings.Contains(string(b), "--idl-base") || !strings.Contains(string(b), minIDLCompatDevkit) {
-							// A newer template may pin a later devkit.
-							if !strings.Contains(string(b), "--idl-base") {
-								t.Errorf("%s does not run the compatibility check", file)
-							}
+						if !strings.Contains(string(b), "--idl-base") {
+							t.Errorf("%s does not run the compatibility check", file)
 						}
 					}
 				}

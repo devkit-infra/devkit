@@ -147,8 +147,9 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 	vars["Service"] = name
 	vars["Module"] = module
 	// .Project is the service directory; the issuer must be the same for
-	// every service of the project.
-	if vars["AuthIssuer"] == "" {
+	// every service of the project. An explicit --set AuthIssuer=... (including
+	// empty) is respected without falling back to the directory name.
+	if _, explicit := vars["AuthIssuer"]; !explicit {
 		vars["AuthIssuer"] = projectIssuer(wsDir)
 	}
 	// The CI templates need the IDL project's path (owner/repo or group/project),
@@ -232,15 +233,15 @@ func runNew(ctx context.Context, kind serviceKind, name string) error {
 			if err := workspace.EnsureLocalRepo(ctx, idlDir, s.Logf); err != nil {
 				return err
 			}
-			newIDL = localNew
+			newIDL = localNew || needsIDLCI(ctx, idlDir)
 			return nil
 		}
 		if err := workspace.EnsureRepo(ctx, idlDir, workspace.RepoURL(cfg.GitHubHost, idlRepo), cfg.GitHubToken, cfg.GitHubHost, s.Logf); err != nil {
 			return err
 		}
-		// A newly cloned empty remote is a new IDL repository. An existing
-		// local checkout is left alone.
-		newIDL = os.IsNotExist(statErr) && emptyIDLRepo(ctx, idlDir)
+		// A newly cloned empty remote, or an unborn local repo that only has
+		// ports.yaml left behind by an interrupted first run, still needs IDL CI.
+		newIDL = (os.IsNotExist(statErr) && emptyIDLRepo(ctx, idlDir)) || needsIDLCI(ctx, idlDir)
 		return nil
 	}); err != nil {
 		return fail(err)

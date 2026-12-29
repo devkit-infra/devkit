@@ -141,6 +141,8 @@ type SharedProject struct {
 	Vars         map[string]string `yaml:"vars"`
 	// TakeoverSSH is the ssh target `devkit takeover` connects to. [takeover]
 	TakeoverSSH string `yaml:"takeover_ssh"`
+	// AuthIssuer is the shared JWT issuer for every service in the project.
+	AuthIssuer string `yaml:"auth_issuer"`
 }
 
 // LoadSharedProject reads the `project:` block of <idlDir>/devkit.yaml; nil

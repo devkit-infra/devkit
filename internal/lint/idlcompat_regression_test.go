@@ -48,8 +48,9 @@ func TestIDLCompatGoTags(t *testing.T) {
 		{"json string with other options", `go.tag='json:"id,string"'`, `go.tag='json:"id,omitempty,string"'`, false},
 		{"other json options", `go.tag='json:"id"'`, `go.tag='json:"id,omitempty,omitzero"'`, false},
 		{"query string option", `go.tag='query:"id"'`, `go.tag='query:"id,string"'`, false},
-		{"default body", "", `api.body="id"`, false},
-		{"body and default tag", `api.body="id"`, `go.tag='json:"id"'`, false},
+		{"default body", "", `api.body="id"`, true},
+		{"body and default tag", `api.body="id"`, `go.tag='json:"id"'`, true},
+		{"js_conv added", "", `api.js_conv="true"`, true},
 		{"matching body", `api.body="custom"`, `api.body="custom", go.tag='json:"custom"'`, false},
 		{"override body", `api.body="custom"`, `api.body="custom", go.tag='json:"id"'`, true},
 		{"matching query", `api.query="custom"`, `api.query="custom", go.tag='query:"custom"'`, false},
@@ -85,8 +86,8 @@ func TestIDLCompatEnumNumbers(t *testing.T) {
 		{"uppercase hexadecimal", "A = 0XAB, B", "A = 171, B = 172", false},
 		{"negative", "A = -2, B, C", "A = -0x2, B = -1, C = 0", false},
 		{"negative uppercase", "A = -0X10, B", "A = -16, B = -15", false},
-		{"leading zeros", "A = 010, B", "A = 10, B = 11", false},
-		{"leading zeros are not octal", "A = 010", "A = 8", true},
+		{"leading zeros octal to decimal", "A = 010, B", "A = 10, B = 11", true},
+		{"leading zeros are octal", "A = 010", "A = 8", false},
 		{"changed hexadecimal", "A = 0x10, B", "A = 0x11, B", true},
 		{"changed implicit successor", "A = 0x10, B", "A = 16, B = 1", true},
 		{"annotations", `A = -0x1 (doc="a"), B`, "A = -1, B = 0", false},
@@ -128,13 +129,77 @@ func TestIDLCompatDeleteStructRequiresOwnDeprecation(t *testing.T) {
 				}
 				return
 			}
-			if tc.allowed {
-				if got != "" {
-					t.Fatalf("unexpected findings:\n%s", got)
-				}
-			} else if !strings.Contains(got, "Old was deleted") {
-				t.Fatalf("want deleted struct finding, got:\n%s", got)
+		if tc.allowed {
+			if got != "" {
+				t.Fatalf("unexpected findings:\n%s", got)
 			}
-		})
+		} else if !strings.Contains(got, "Old was deleted") {
+			t.Fatalf("want deleted struct finding, got:\n%s", got)
+		}
+	})
 	}
+}
+
+func TestIDLCompatReviewFixes(t *testing.T) {
+	t.Run("required to optional is breaking", func(t *testing.T) {
+		got := compatCompare(t, "struct S {\n  1: required string a\n}\n", "struct S {\n  1: optional string a\n}\n", false)
+		if !strings.Contains(got, "changed from required to optional") {
+			t.Fatalf("expected required->optional finding, got: %s", got)
+		}
+	})
+
+	t.Run("line-level lint-ignore suppresses idl-compat", func(t *testing.T) {
+		got := compatCompare(t,
+			"struct S {\n  1: required string a\n}\n",
+			"struct S {\n  1: optional string a // devkit:lint-ignore idl-compat\n}\n",
+			false,
+		)
+		if got != "" {
+			t.Fatalf("expected lint-ignore to suppress finding, got: %s", got)
+		}
+	})
+
+	t.Run("deprecated comment must start the comment line", func(t *testing.T) {
+		got := compatCompare(t,
+			"struct S {\n  // replaces the @deprecated field y\n  1: string x\n}\n",
+			"struct S {\n}\n",
+			false,
+		)
+		if !strings.Contains(got, "S.x (id 1) was deleted") {
+			t.Fatalf("expected active field deletion finding, got: %s", got)
+		}
+	})
+
+	t.Run("deprecated annotation false/0 is not deprecated", func(t *testing.T) {
+		got := compatCompare(t,
+			"struct S {\n  1: string x (deprecated=\"0\")\n}\n",
+			"struct S {\n}\n",
+			false,
+		)
+		if !strings.Contains(got, "S.x (id 1) was deleted") {
+			t.Fatalf("expected active field deletion finding for deprecated=\"0\", got: %s", got)
+		}
+	})
+
+	t.Run("delete deprecated field without explicit id", func(t *testing.T) {
+		got := compatCompare(t,
+			"struct S {\n  // @deprecated\n  string old\n  1: string keep\n}\n",
+			"struct S {\n  1: string keep\n}\n",
+			false,
+		)
+		if got != "" {
+			t.Fatalf("deleting implicit-id deprecated field should succeed, got: %s", got)
+		}
+	})
+
+	t.Run("baseline syntax error is skipped when fixing it", func(t *testing.T) {
+		got := compatCompare(t,
+			"struct Broken {\n  1: string a\n}}\n",
+			"struct Broken {\n  1: string a\n}\n",
+			false,
+		)
+		if got != "" {
+			t.Fatalf("fixing baseline syntax error should pass, got: %s", got)
+		}
+	})
 }

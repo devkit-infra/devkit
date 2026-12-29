@@ -35,8 +35,21 @@ func TestProjectIssuer(t *testing.T) {
 	if got := projectIssuer(ws); got != "existing-project" {
 		t.Fatalf("existing project issuer = %q, want existing-project", got)
 	}
+	write("auth:\n  issuer: \"${AUTH_JWT_ISSUER:-}\"\n")
+	if got := projectIssuer(ws); got != "${AUTH_JWT_ISSUER:-}" {
+		t.Fatalf("env-based project issuer = %q, want ${AUTH_JWT_ISSUER:-}", got)
+	}
 	write("auth:\n  enabled: false\n")
 	if got := projectIssuer(ws); got != "my-shop" {
 		t.Fatalf("project without issuer = %q, want my-shop", got)
+	}
+	if err := os.MkdirAll(filepath.Join(ws, "idl"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws, "idl", "devkit.yaml"), []byte("project:\n  auth_issuer: shared-issuer\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := projectIssuer(ws); got != "shared-issuer" {
+		t.Fatalf("idl/devkit.yaml issuer = %q, want shared-issuer", got)
 	}
 }

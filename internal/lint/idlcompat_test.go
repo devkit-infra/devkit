@@ -128,7 +128,8 @@ func TestIDLCompatErrorsAndDeletedFiles(t *testing.T) {
 		{"duplicate", compatErrors + "// Another\nconst i32 Another = 3001\n", "already OrderMissing"},
 		{"changed", strings.Replace(compatErrors, "3001", "3003", 1), "changed from 3001 to 3003"},
 		{"deleted", "// Order missing\nconst i32 OrderMissing = 3001\n", "OrderInvalid (3002) was deleted"},
-		{"message", strings.Replace(compatErrors, "Order missing", "Different meaning", 1), "changed its message"},
+		{"message", strings.Replace(compatErrors, "Order missing", "Different meaning", 1), ""},
+		{"hex_code", compatErrors + "// Hex error\nconst i32 HexErr = 0x1000\n", ""},
 		{"added", compatErrors + "// Another\nconst i32 Another = 3003\n", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

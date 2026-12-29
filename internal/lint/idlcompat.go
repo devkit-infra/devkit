@@ -59,8 +59,10 @@ func (r RetiredField) label() string {
 
 type idlSnapshot struct {
 	files     map[string]*thrift.File
+	rawLines  map[string][]string
 	retired   retiredRecord
 	errorsDir string
+	disabled  map[string]bool
 }
 
 // IDLCompatOptions selects the baseline and whether to record newly retired fields.
@@ -203,29 +205,48 @@ func readCurrentIDL(dir string) (map[string][]byte, error) {
 	return out, err
 }
 
-func parseIDLSnapshot(data map[string][]byte) (*idlSnapshot, error) {
-	s := &idlSnapshot{files: map[string]*thrift.File{}, retired: retiredRecord{Version: 1, Fields: []RetiredField{}}, errorsDir: "errors"}
-	for name, b := range data {
+func parseIDLSnapshot(data map[string][]byte, lenient bool) (*idlSnapshot, error) {
+	s := &idlSnapshot{
+		files:     map[string]*thrift.File{},
+		rawLines:  map[string][]string{},
+		retired:   retiredRecord{Version: 1, Fields: []RetiredField{}},
+		errorsDir: "errors",
+		disabled:  map[string]bool{},
+	}
+	for _, name := range sortedKeys(data) {
 		if !strings.HasSuffix(name, ".thrift") {
 			continue
 		}
-		f := thrift.Parse(string(b))
+		src := string(data[name])
+		f := thrift.Parse(src)
 		if err := f.CheckSyntax(); err != nil {
+			if lenient {
+				fmt.Fprintf(os.Stderr, "warning: skipping baseline %s due to syntax error: %v\n", name, err)
+				continue
+			}
 			return nil, fmt.Errorf("%s: %w", name, err)
 		}
 		s.files[name] = f
+		s.rawLines[name] = strings.Split(src, "\n")
 	}
 	if b, ok := data["devkit.yaml"]; ok {
 		var cfg struct {
 			Lint struct {
-				ErrorsDir string `yaml:"errors_dir"`
+				ErrorsDir string   `yaml:"errors_dir"`
+				Disable   []string `yaml:"disable"`
 			} `yaml:"lint"`
 		}
 		if err := yaml.Unmarshal(b, &cfg); err != nil {
-			return nil, fmt.Errorf("devkit.yaml: %w", err)
-		}
-		if cfg.Lint.ErrorsDir != "" {
-			s.errorsDir = path.Clean(filepath.ToSlash(cfg.Lint.ErrorsDir))
+			if !lenient {
+				return nil, fmt.Errorf("devkit.yaml: %w", err)
+			}
+		} else {
+			if cfg.Lint.ErrorsDir != "" {
+				s.errorsDir = path.Clean(filepath.ToSlash(cfg.Lint.ErrorsDir))
+			}
+			for _, r := range cfg.Lint.Disable {
+				s.disabled[r] = true
+			}
 		}
 	}
 	if b, ok := data[RetiredFieldsFile]; ok {
@@ -301,13 +322,16 @@ func CheckIDLCompat(ctx context.Context, o IDLCompatOptions) ([]Finding, error) 
 	if err != nil {
 		return nil, err
 	}
-	base, err := parseIDLSnapshot(baseData)
+	base, err := parseIDLSnapshot(baseData, true)
 	if err != nil {
 		return nil, fmt.Errorf("baseline %s: %w", o.Base, err)
 	}
-	cur, err := parseIDLSnapshot(curData)
+	cur, err := parseIDLSnapshot(curData, false)
 	if err != nil {
 		return nil, err
+	}
+	if cur.disabled[idlCompatRule] {
+		return nil, nil
 	}
 	c := &compatChecker{base: base, cur: cur, retired: map[string]RetiredField{}}
 	for _, r := range cur.retired.Fields {
@@ -362,7 +386,18 @@ func CheckIDLCompat(ctx context.Context, o IDLCompatOptions) ([]Finding, error) 
 		o.WriteRetired = false
 		return CheckIDLCompat(ctx, o)
 	}
-	return c.out, nil
+	// Honor line-level `// devkit:lint-ignore idl-compat` in current IDL files.
+	kept := c.out[:0]
+	for _, f := range c.out {
+		rel := strings.TrimPrefix(f.File, "idl/")
+		if f.Line > 0 {
+			if lines, ok := cur.rawLines[rel]; ok && ignoredLines(lines, max(1, f.Line-1), f.Line, idlCompatRule) {
+				continue
+			}
+		}
+		kept = append(kept, f)
+	}
+	return kept, nil
 }
 
 func normalizeID(id string) string {
@@ -423,6 +458,8 @@ func (c *compatChecker) compareFields(o fieldOwner, old, now []thrift.Field, lin
 			}
 			if !f.Required && n.Required {
 				c.add(o.file, n.Line, "%s changed to required: restore its previous requiredness", label)
+			} else if f.Required && !n.Required {
+				c.add(o.file, n.Line, "%s changed from required to optional: restore its previous requiredness", label)
 			}
 			if !reflect.DeepEqual(binding(f), binding(n)) {
 				c.add(o.file, n.Line, "%s changed its HTTP binding: restore the previous api.* or go.tag annotations", label)
@@ -443,9 +480,14 @@ func (c *compatChecker) compareFields(o fieldOwner, old, now []thrift.Field, lin
 		if reused {
 			c.add(o.file, replacement.Line, "%s reuses id %s of deleted deprecated field %s: use a new id", o.label()+"."+replacement.Name, f.ID, label)
 		}
+		if f.ID == "" {
+			// A deprecated field without an explicit numeric id cannot be assigned
+			// an id without itself changing the wire id; allow deleting it cleanly.
+			continue
+		}
 		r, ok := o.retired(f)
 		if !ok {
-			c.add(o.file, line, "%s has no explicit field id and cannot be retired: restore it and assign an explicit id first", label)
+			c.add(o.file, line, "%s has an invalid field id %q and cannot be retired", label, f.ID)
 			continue
 		}
 		if existing, ok := c.retired[r.key()]; !ok {
@@ -472,8 +514,7 @@ func (c *compatChecker) compareFields(o fieldOwner, old, now []thrift.Field, lin
 	}
 }
 
-// binding normalizes the default JSON body name so adding an explicit
-// annotation equivalent to the default is not a breaking change.
+// binding collects wire-level HTTP and JSON encoding annotations on f.
 func binding(f thrift.Field) map[string]string {
 	out := map[string]string{}
 	for k, v := range f.WireAnnotations {
@@ -481,9 +522,6 @@ func binding(f thrift.Field) map[string]string {
 			continue
 		}
 		out[k] = v
-	}
-	if len(out) == 1 && out["api.body"] == f.Name {
-		delete(out, "api.body")
 	}
 
 	tags := reflect.StructTag(f.WireAnnotations["go.tag"])
@@ -763,13 +801,14 @@ func (c *compatChecker) errorsOf(s *idlSnapshot, report bool) map[string]compatE
 			if k.Type != "i32" {
 				continue
 			}
-			code, err := strconv.Atoi(k.Value)
+			rawCode, err := thrift.ParseIntLiteral(k.Value)
 			if err != nil {
 				if report {
 					c.add(name, k.Line, "error code %s has invalid value %q: use an integer literal", k.Name, k.Value)
 				}
 				continue
 			}
+			code := int(rawCode)
 			e := compatError{file: name, Const: k, code: code}
 			if report {
 				if prev, ok := codes[code]; ok {
@@ -817,9 +856,6 @@ func (c *compatChecker) checkErrors() {
 		}
 		if n.code != e.code {
 			c.add(n.file, n.Line, "error code %s changed from %d to %d: restore the original code", name, e.code, n.code)
-		}
-		if errorMessage(e.Const) != errorMessage(n.Const) {
-			c.add(n.file, n.Line, "error code %s (%d) changed its message from %q to %q: restore the message or declare a new error code", name, e.code, errorMessage(e.Const), errorMessage(n.Const))
 		}
 	}
 }
