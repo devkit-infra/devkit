@@ -330,8 +330,16 @@ func CheckIDLCompat(ctx context.Context, o IDLCompatOptions) ([]Finding, error) 
 	if err != nil {
 		return nil, err
 	}
-	if cur.disabled[idlCompatRule] {
+	// What switches the rule off is the baseline's devkit.yaml, not the
+	// working tree's: a change must not be able to switch off the check that
+	// judges it (the one line `disable: [idl-compat]` next to a deleted field
+	// passed the gate, and this mode does not run registry-signed). Switched
+	// off in one change, it is off from the next one on.
+	if base.disabled[idlCompatRule] {
 		return nil, nil
+	}
+	if cur.disabled[idlCompatRule] {
+		fmt.Fprintf(os.Stderr, "note: devkit.yaml disables %s, the baseline %s does not: this change is still checked, later ones are not\n", idlCompatRule, o.Base)
 	}
 	c := &compatChecker{base: base, cur: cur, retired: map[string]RetiredField{}}
 	for _, r := range cur.retired.Fields {

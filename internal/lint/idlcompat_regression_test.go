@@ -203,3 +203,35 @@ func TestIDLCompatReviewFixes(t *testing.T) {
 		}
 	})
 }
+
+// A change must not switch off the check that judges it: `disable:
+// [idl-compat]` in the working tree's devkit.yaml, next to a deleted field,
+// used to pass the gate. The baseline's devkit.yaml decides.
+func TestIDLCompatIsNotSwitchedOffByTheChangeItChecks(t *testing.T) {
+	dir := compatRepo(t)
+	broken := strings.Replace(compatBase, "    2: optional string note\n", "", 1)
+	compatWrite(t, dir, "order/order.thrift", broken)
+	compatWrite(t, dir, "devkit.yaml", "lint:\n  disable: [idl-compat]\n")
+	if got := compatRun(t, dir, "HEAD", false); !strings.Contains(got, "Order.note") {
+		t.Fatalf("the change that disables the rule was not checked: %q", got)
+	}
+
+	// Switched off by a change that passes, it is off from the next one on.
+	compatWrite(t, dir, "order/order.thrift", compatBase)
+	if got := compatRun(t, dir, "HEAD", false); got != "" {
+		t.Fatalf("a compatible change that disables the rule: %q", got)
+	}
+	compatTestGit(t, dir, "add", "-A")
+	compatTestGit(t, dir, "commit", "-qm", "disable idl-compat")
+	compatWrite(t, dir, "order/order.thrift", broken)
+	if got := compatRun(t, dir, "HEAD", false); got != "" {
+		t.Fatalf("disabled on the baseline, still checked: %q", got)
+	}
+
+	// Switching it back on works the same way, from the next change on: it
+	// is always the baseline that decides.
+	compatWrite(t, dir, "devkit.yaml", "lint:\n  disable: []\n")
+	if got := compatRun(t, dir, "HEAD", false); got != "" {
+		t.Fatalf("the baseline disables the rule: %q", got)
+	}
+}

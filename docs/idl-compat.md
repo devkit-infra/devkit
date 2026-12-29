@@ -73,6 +73,15 @@ existing entry fails the check. A retired ID or name cannot be reused in the sam
 struct or method, including in later changes. Deleted RPC methods cannot be
 removed through this record; keep deprecated methods available to old clients.
 
+## Opting out
+
+One line opts out with a comment on it or on the line above:
+`// devkit:lint-ignore idl-compat`. The whole check is switched off with
+`lint: {disable: [idl-compat]}` in the IDL repository's `devkit.yaml`, and it
+is the baseline's `devkit.yaml` that counts: the change that adds the line is
+still checked, the changes after it are not. A change cannot switch off the
+check that judges it.
+
 ## IDL repository CI
 
 When `devkit ngs` or `devkit nas` creates a new local IDL repository, or clones an

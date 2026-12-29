@@ -65,6 +65,13 @@ devkit lint --idl . --idl-base origin/main --write-retired-fields
 删除或修改已有记录会导致检查失败。在同一个结构体或方法中，已退役的 ID 和名称不能再次使用，
 后续变更同样如此。此记录不用于删除 RPC 方法；请保留已废弃的方法，供旧客户端使用。
 
+## 豁免
+
+单独一行可以用写在该行或上一行的注释豁免：`// devkit:lint-ignore idl-compat`。
+在 IDL 仓库的 `devkit.yaml` 里写 `lint: {disable: [idl-compat]}` 可以关闭整个检查，
+以基线版本的 `devkit.yaml` 为准：加上这一行的那次变更仍然会被检查，之后的变更才不检查。
+一次变更不能关掉检查它自己的那道检查。
+
 ## IDL 仓库的 CI
 
 `devkit ngs` 或 `devkit nas` 创建新的本地 IDL 仓库，或克隆空的远程 IDL 仓库时，会写入
