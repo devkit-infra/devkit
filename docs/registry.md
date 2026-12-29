@@ -142,6 +142,14 @@ Rendered with the same rules, but written into `<project>/idl/` (the clone of
 the project's IDL repository) instead of the service, and never over an
 existing file. This is how `kitex-service` seeds `idl/<service>/<service>.thrift`.
 
+## The `idl-ci/` tree
+
+An optional tree rendered with the same rules. `ngs` and `nas` write it only into
+a newly created or newly cloned empty IDL repository, without overwriting files.
+It is separate from `idl/` so that older CLIs do not add these files to existing
+IDL repositories. The CLI supplies `.IDLCompatDevkitVersion`, a devkit version
+that supports `lint --idl-base`.
+
 ## Publishing a version
 
 Always publish through `scripts/publish.sh` in `devkit-registry` (never push

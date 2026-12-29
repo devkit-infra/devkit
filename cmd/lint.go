@@ -42,6 +42,10 @@ every service. A line can opt out of one rule with a comment:
   //devkit:lint-ignore <rule>        (Go)
   // devkit:lint-ignore <rule>       (Thrift)
   # devkit:lint-ignore <rule>        (conf/local.yaml)
+lint --idl-base <ref> checks only the IDL against that git revision. It also
+runs inside a standalone IDL repository. Deleted deprecated fields must be
+recorded in retired-fields.json; --write-retired-fields adds those records.
+
 Exit status 1 when there are findings, so CI stops.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -51,7 +55,15 @@ Exit status 1 when there are findings, so CI stops.`,
 			}
 			return nil
 		}
-		total, err := runLint(cmd.Context())
+		var total int
+		var err error
+		if cmd.Flags().Changed("idl-base") {
+			total, err = runIDLCompat(cmd.Context())
+		} else if lintFlags.writeRetired {
+			return fmt.Errorf("--write-retired-fields requires --idl-base <ref>")
+		} else {
+			total, err = runLint(cmd.Context())
+		}
 		if err != nil {
 			return err
 		}
@@ -150,11 +162,15 @@ func runLint(ctx context.Context) (int, error) {
 }
 
 var lintFlags struct {
-	idl   string
-	rules bool
+	idl          string
+	rules        bool
+	idlBase      string
+	writeRetired bool
 }
 
 func init() {
+	lintCmd.Flags().StringVar(&lintFlags.idlBase, "idl-base", "", "check only IDL compatibility against this git revision; works in a standalone IDL repository")
+	lintCmd.Flags().BoolVar(&lintFlags.writeRetired, "write-retired-fields", false, "with --idl-base, record deleted deprecated fields in retired-fields.json")
 	lintCmd.Flags().StringVar(&lintFlags.idl, "idl", "", "the IDL checkout (default: <project>/idl; CI passes $IDL_DIR)")
 	lintCmd.Flags().BoolVar(&lintFlags.rules, "rules", false, "list every rule with one line each (the name goes after //devkit:lint-ignore or in devkit.yaml disable) and exit")
 	rootCmd.AddCommand(lintCmd)

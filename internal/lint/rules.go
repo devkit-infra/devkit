@@ -48,6 +48,7 @@ var Rules = []Rule{
 	{"common-checkout", "the project's kit-common/ checkout has no local changes"},
 	{"ports-table", "idl/ports.yaml parses cleanly with no merge conflict markers, duplicate services or duplicate ports"},
 	{"idl-service", "the service's IDL exists in the IDL checkout and has at least one method: without it every IDL rule would pass having checked nothing"},
+	{idlCompatRule, "with devkit lint --idl-base <ref>, Thrift fields, RPC methods and error codes stay compatible with the baseline and retired field ids are never reused"},
 	{"idl-lock", "idl.lock exists, is not behind the IDL checkout, the IDL has no uncommitted changes and the locked commit is pushed"},
 	{"idl-deps", "idl.deps exists and was written for the commit idl.lock names (make gen writes both; the deps gate at start waits for the generations in it)"},
 	{"domain-file", "a gateway domain is one thrift file, one namespace and one handler package of the same lowercase name"},
